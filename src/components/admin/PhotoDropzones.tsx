@@ -62,7 +62,9 @@ export function ImageDropzone({
       {hasImage ? (
         <div className="mt-1 w-fit overflow-hidden rounded-xl border border-min-border">
           <img src={value} alt={label} className="h-44 w-44 max-w-full bg-min-surface object-cover" />
-          <div className="absolute inset-0 flex items-center justify-center gap-2 bg-black/50 opacity-0 transition-opacity group-hover:opacity-100">
+          {/* Always-visible action bar: touch devices have no hover, so hidden-until-hover
+              controls read as "the photo cannot be changed". */}
+          <div className="flex items-center justify-center gap-2 border-t border-min-border bg-black/45 p-1.5">
             <Button variant="secondary" size="sm" onClick={() => inputRef.current?.click()}>
               Заменить
             </Button>
@@ -212,7 +214,7 @@ export function ImageListDropzone({
       {value.length > 0 && (
         <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
           {value.map((src, i) => (
-            <div key={i} className="group relative overflow-hidden rounded-md border border-min-border">
+            <div key={i} className="relative overflow-hidden rounded-md border border-min-border">
               <img
                 src={src}
                 alt={`${label} ${i + 1}`}
@@ -222,7 +224,7 @@ export function ImageListDropzone({
                 type="button"
                 aria-label="Удалить фото"
                 onClick={() => removeOne(i)}
-                className="absolute right-1 top-1 rounded-full bg-black/60 px-1.5 text-xs text-white opacity-0 transition-opacity group-hover:opacity-100"
+                className="absolute right-1 top-1 rounded-full bg-black/70 px-1.5 text-xs text-white"
               >
                 ✕
               </button>
