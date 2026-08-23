@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { DayOfWeek, ScheduleItem } from '@/types/cms'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -404,6 +404,8 @@ function CrudItem({
   onRemove,
   onDuplicate,
   onMove,
+  initiallyOpen = false,
+  scrollOnMount = false,
 }: {
   def: SectionDef
   item: Record<string, unknown>
@@ -414,8 +416,21 @@ function CrudItem({
   onRemove: () => void
   onDuplicate: () => void
   onMove: (dir: -1 | 1) => void
+  /** Freshly created/duplicated record mounts expanded for immediate editing. */
+  initiallyOpen?: boolean
+  /** Additionally smooth-scroll the fresh copy into view (duplicate lands below the source). */
+  scrollOnMount?: boolean
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(initiallyOpen)
+  const rootRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (scrollOnMount) {
+      rootRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    }
+    // mount-only: react to creation, not to later re-renders
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const invalid = Object.keys(errorMap).length > 0
   const title = itemTitle(item)
 
@@ -434,6 +449,7 @@ function CrudItem({
 
   return (
     <div
+      ref={rootRef}
       className={`overflow-hidden rounded-lg border ${invalid ? 'border-min-error' : 'border-min-border'} bg-min-surface/40`}
     >
       <div className="flex items-center gap-3 p-3">
@@ -507,6 +523,9 @@ export function CrudList({
   onChange: (next: Record<string, unknown>[]) => void
 }) {
   const errors = useMemo(() => items.map((it) => validateItem(def.fields, it)), [items, def])
+  // The freshly created/duplicated record: mounts expanded (and scrolled for duplicates).
+  const [activeId, setActiveId] = useState<string | null>(null)
+  const [activeKind, setActiveKind] = useState<'add' | 'duplicate'>('add')
   const hasErrors = errors.some((e) => Object.keys(e).length > 0)
 
   const update = (idx: number, patch: Record<string, unknown>) =>
@@ -520,6 +539,8 @@ export function CrudList({
     const next = [...items]
     next.splice(idx + 1, 0, copy)
     onChange(next)
+    setActiveId(String(copy.id))
+    setActiveKind('duplicate')
   }
   const move = (idx: number, dir: -1 | 1) => {
     const target = idx + dir
@@ -528,7 +549,14 @@ export function CrudList({
     ;[next[idx], next[target]] = [next[target], next[idx]]
     onChange(next)
   }
-  const add = () => onChange([...items, def.blank()])
+  const add = () => {
+    const fresh = def.blank()
+    // Newest entry goes to the TOP of the list, right under the button,
+    // expanded — no manual scroll/hunt (client UX request 2026-08-23).
+    onChange([fresh, ...items])
+    setActiveId(String(fresh.id))
+    setActiveKind('add')
+  }
 
   return (
     <Card className="p-6">
@@ -560,6 +588,8 @@ export function CrudList({
               onRemove={() => remove(idx)}
               onDuplicate={() => duplicate(idx)}
               onMove={(dir) => move(idx, dir)}
+              scrollOnMount={String(it.id ?? '') === activeId && activeKind === 'duplicate'}
+              initiallyOpen={String(it.id ?? '') === activeId}
             />
           ))}
         </div>
