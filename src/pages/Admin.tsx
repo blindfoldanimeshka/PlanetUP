@@ -986,6 +986,7 @@ export function Admin() {
   const [data, setData] = useState<CmsData | null>(null)
   const [initial, setInitial] = useState<CmsData | null>(null)
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'error' | 'validation'>('idle')
+  const [saveError, setSaveError] = useState('')
   const [searchParams, setSearchParams] = useSearchParams()
   const initialTabParam = searchParams.get('tab')
   const [active, setActive] = useState<NavKey>(
@@ -1088,6 +1089,7 @@ export function Admin() {
       return
     }
     setStatus('saving')
+    setSaveError('')
     try {
       const res = await fetch('/api/content', {
         method: 'PUT',
@@ -1104,13 +1106,17 @@ export function Admin() {
           setErr('Сессия истекла — войдите заново.')
           return
         }
-        throw new Error(`HTTP ${res.status}`)
+        const detail = typeof (body as { error?: unknown }).error === 'string'
+          ? (body as { error: string }).error
+          : ''
+        throw new Error(detail ? `${detail} (HTTP ${res.status})` : `HTTP ${res.status}`)
       }
       setInitial(data)
       setStatus('saved')
       notifyContentChanged()
     } catch (err) {
       console.error('Admin save failed:', err)
+      setSaveError(err instanceof Error ? err.message : 'Неизвестная ошибка')
       setStatus('error')
     }
   }
@@ -1221,7 +1227,7 @@ export function Admin() {
           )}
           {status === 'error' && (
             <p className="mb-4 rounded bg-min-error/10 p-2 text-sm text-min-error">
-              Ошибка сохранения. Возможно, сессия истекла — войдите заново, или сервер недоступен (подробности — в консоли браузера).
+              Ошибка сохранения{saveError ? `: ${saveError}` : ''}. Возможно, сессия истекла — войдите заново, или сервер недоступен (подробности — в консоли браузера).
             </p>
           )}
 
