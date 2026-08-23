@@ -1,15 +1,20 @@
 import { defineConfig } from 'vitest/config'
 import { fileURLToPath, URL } from 'node:url'
 
+const alias = {
+  '@': fileURLToPath(new URL('./src', import.meta.url)),
+}
+
 export default defineConfig({
   resolve: {
-    alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url)),
-    },
+    alias,
   },
   test: {
     projects: [
       {
+        resolve: {
+          alias,
+        },
         test: {
           name: 'unit',
           environment: 'node',
@@ -17,6 +22,9 @@ export default defineConfig({
         },
       },
       {
+        resolve: {
+          alias,
+        },
         test: {
           name: 'dom',
           environment: 'jsdom',
