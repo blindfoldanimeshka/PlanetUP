@@ -1,173 +1,120 @@
 # PlanetUP — Карта проекта (Project Graph)
 
-> Назначение этого файла: дать другому агенту (или человеку) полную карту проекта
-> за один проход — слои, потоки данных, ключевые файлы, тесты, конвенции.
-> Читать сверху вниз: архитектура → структура → потоки → задачи.
+> Назначение: полная карта проекта за один проход — архитектура, потоки, файлы,
+> тесты, грабли, история. Обновлялся: 2026-08-23. Для быстрого старта читай
+> `CLAUDE.md` (корень) → этот файл → `CONTEXT.md` (глоссарий).
 
----
+## 1. Проект и стек
 
-## 1. Что это за проект
+Сайт-визитка студии акробатики «Планета UP» + **две админки**: веб (`/admin`) и Telegram-бот.
+React 19 · Vite 8 · Tailwind 4 · TS strict · Framer Motion 13 · Radix/animate-ui.
+Бэкенд: Vercel Serverless (`api/*`) + Upstash Redis (контент/сессии/заявки) + Vercel Blob (фото).
+Тесты: Vitest, 2 проекта — `unit` (node, `*.test.ts`) и `dom` (jsdom, `*.test.tsx`). Всего 163 теста.
 
-**Сайт-визитка студии акробатики «Планета UP»** (Долгопрудный) + Telegram-бот для управления контентом.
+Команды: `npm run build` (tsc -b && vite build) · `test` · `typecheck` · `lint` (oxlint) · `check:secrets`.
+Деплой: push в `main` → Vercel production автоматически; CI `.github/workflows/ci.yml` = lint+test+build.
 
-- **Фронтенд**: React 19 + Vite 8 + Tailwind CSS 4 + Framer Motion. Одна SPA-страница (10 секций) + `/privacy`.
-- **Бэкенд**: Vercel Serverless Functions (`api/*`) + Upstash Redis (контент + состояние админки).
-- **Админка**: Telegram-бот (`api/tg/*`) — добавление/редактирование/удаление контента.
-- **Формы**: запись на пробное занятие → Telegram + Resend email.
-- **Стек**: TS strict, Zod, Radix UI, react-hook-form. Тесты: Vitest (unit + jsdom, 2 проекта).
+## 2. История по эпохам (для git-археологии)
 
-## 2. Общая архитектура
+| Эпоха | Коммиты | Что произошло |
+|---|---|---|
+| 08.12–13 | `2ef3b19..5bcc7a1` | Галерея, booking API, Redis CMS, первый `/admin`, seed |
+| 08.14 | `68b455b..2b4bf4a` | Серверные сессии (HMAC cookie), CSRF, rate limits, **CSP** (`9b734f0`), аккордеон-CRUD |
+| 08.15–18 | — | Стабильно; клиент редактировала тренеров с фото через data-URL |
+| 08.19–20 | `3fd95fb..f7f58be` | security-audit, shadcn/animate-ui тулчейн, AdminSidebar, strict TS, deps bump |
+| 08.22 утро | `ca69e00..ce5c340` | CMS-тексты, все секции из CMS, **миграция фото на Vercel Blob** + 5 хотфиксов подряд (auth→CSP→server-side put→base64 JSON); фикс сессий (13-символьные секреты) |
+| 08.22 вечер | `db4ffdc` | SameSite=Lax для cookie (PUT без него терял cookie) |
+| 08.23 | `e679ce4..536d28c` | Фикс «не меняются фото»: кнопки Заменить/Удалить были за hover-гейтом (тач не видел); тостер ошибок; частичная мульти-загрузка альбома |
 
-```
-┌─────────────────────────────┐          ┌──────────────────────────────┐
-│  Браузер (SPA, Vite)        │          │  Telegram (бот-админка)      │
-│  src/                       │          │  api/tg/webhook.ts ← webhook │
-└──────────┬──────────────────┘          └──────────────┬───────────────┘
-           │ fetch /api/content                          │ HTTP Bot API
-           ▼                                             ▼
-┌──────────────────────┐        ┌────────────────────────────────────────┐
-│ api/content.ts (GET) │        │ api/tg/bot.ts (handleCommand,           │
-│ api/submit-form.ts   │        │   handleCallback — state machine)      │
-│ api/submissions.ts   │◄──────►│        └──────────┬────────────────────┘
-└──────────┬───────────┘        ┌───────────────────▼──────────────────┐
-           │                    │ src/lib/storage.ts (Upstash Redis)   │
-           ▼                    │  — CRUD контента + admin state        │
-┌─────────────────────┐         └───────────────────────────────────────┘
-│ src/api/cms.ts      │
-│ (клиентский слой)   │
-└─────────────────────┘
-```
-
-**Ключевой сдвиг (ADR-0003, CONTEXT.md)**: контент управляется из двух источников:
-1. **Локальный CMS fallback** — `src/data/content.ts` (статично, версионируется).
-2. **Redis через бота** — `api/tg/*` пишет в `src/lib/storage.ts`; `api/content.ts` отдаёт;
-   фронт тянет через `src/api/cms.ts`, fallback на статику при ошибке.
-
-## 3. Структура каталогов (верхний уровень)
+## 3. Структура
 
 ```
-PlanetUP/
-├── api/              ← Vercel Serverless Functions
-│   ├── content.ts    ← GET /api/content — весь контент из Redis
-│   ├── submit-form.ts← POST — заявка → Telegram + email (Zod, honeypot, rate limit)
-│   ├── submissions.ts← новые: чтение/управление заявками (Redis)
-│   └── tg/
-│       ├── webhook.ts← webhook Telegram: auth, роутинг message/callback/photo
-│       └── bot.ts    ← логика бота: команды, state machine, CRUD секций
-├── src/              ← фронтенд (alias @ → ./src)
-│   ├── main.tsx      ← точка входа React
-│   ├── App.tsx       ← каркас: Header, Hero, 10 секций, Footer, CMS-загрузка
-│   ├── api/cms.ts    ← клиентский fetch /api/content + типы
-│   ├── components/   ← UI: Hero, Header, Footer, BookingForm, Starfield, gallery/, scrollytelling/, ui/, icons/
-│   ├── sections/     ← 10 контентных секций (+ index.ts barrel)
-│   ├── pages/        ← Admin.tsx, Privacy.tsx
-│   ├── hooks/        ← useScrollDirection, useReducedMotion, useParallax, useScrollReveal, ...
-│   ├── lib/          ← storage.ts (Redis), validation.ts (Zod), cn.ts, escapeHtml.ts, cmsSync.ts, scroll*.ts
-│   ├── data/content.ts ← статичный контент (fallback CMS)
-│   ├── types/cms.ts  ← все CMS-сущности: Group, Trainer, Subscription, GalleryItem, CmsData...
-│   └── index.css     ← Tailwind + анимации
-├── tests/            ← Vitest (см. §6)
-├── scripts/          ← seed-redis.ts, optimize-media.mjs, set-webhook.mjs, telegram-test.mjs, ocr-reviews.mjs
-├── docs/
-│   ├── PLAN.md       ← план реализации
-│   ├── adr/          ← 0001-google-sheets-as-cms, 0002-serverless-only-no-database, ADR-0003-local-cms
-│   └── agents/       ← domain.md, issue-tracker.md, skills-routing.md, triage-labels.md
-├── .scratch/         ← issue tracker (markdown issues), черновики, скриншоты-скрипты
-├── .agents/ .opencode/ .claude/ ← skills (mattpocock + ui-ux-pro-max)
-├── .codegraph/       ← индекс codegraph (SQLite, для агентов)
-├── CONTEXT.md        ← доменный глоссарий (обязателен к прочтению)
-├── AGENTS.md         ← правила для ИИ-агентов
-├── task.md           ← исходное ТЗ
-├── vite.config.ts    ← Vite + react + tailwind + localApiPlugin (мок API в dev)
-├── vite-plugin-local-api.ts ← dev-мок api/* (перехват /api в dev-сервере)
-├── vitest.config.ts  ← 2 проекта: unit (node, *.test.ts) + dom (jsdom, *.test.tsx)
-├── vercel.json       ← SPA rewrite → /index.html
-└── public/media/     ← оптимизированные WebP
+api/
+├── admin/session.ts      POST/GET/DELETE /api/admin/session — логин, HMAC-cookie, CSRF
+├── content.ts            GET контент / PUT (админ): cmsDataSchema strict, MAX_BODY_SIZE=1MB
+├── submissions.ts        заявки: GET/PATCH/DELETE (сессия)
+├── submit-form.ts        публичная форма → Telegram + Resend; honeypot, rate limit
+├── upload.ts             POST base64{data,type} → @vercel/blob put() → {url}; сессия+CSRF; ≤4MB
+└── tg/{webhook,bot}.ts   бот: secret-header auth, state machine CRUD, фото от бота
+src/
+├── pages/Admin.tsx       ~1300 строк: логин, CRUD-редакторы всех секций, save, тосты
+├── components/admin/     AdminSidebar, PhotoDropzones (загрузка/замена фото), toast(+Context)
+├── components/ui|animate-ui/  shadcn-скелет + animate-ui примитивы (sidebar, sheet…)
+├── sections/             10 секций лендинга (+ index.ts barrel), рендерятся из CMS
+├── lib/
+│   ├── storage.ts        ЕДИНАЯ точка Redis: getContent/setContent, mutate(), CRUD, sessions, submissions
+│   ├── adminAuth.ts      createAdminSession, hasValidAdminSession(cookie,csrf), cookie: Path=/api, Lax
+│   ├── cmsSchema.ts      zod strict схема всего CmsData (PUT-валидация)
+│   ├── cmsNormalize.ts   merge дефолтов из src/data/content.ts при чтении
+│   ├── imageUpload.ts    compressImageToWebp → base64 POST /api/upload → url
+│   ├── imageCompress.ts  canvas downscale ≤1600px → webp(0.82)/jpeg fallback; source ≤25MB
+│   └── validation|botCmsGuard|escapeHtml|cmsSync|cn…
+├── api/cms.ts            getCmsData(): fetch /api/content → normalizeCmsData → fallback статика
+├── types/cms.ts          CmsData и все сущности — договор Redis↔API↔фронт
+└── data/content.ts       статичный fallback-контент (используется и как дефолты normalize)
+tests/                    13 файлов; dom-проект: photo-dropzones, admin-toast
+scripts/                  seed-redis.ts, set-webhook.mjs, optimize-media.mjs, check-env-secrets.mjs
+vercel.json               CSP + security headers (!), SPA rewrite
+vite-plugin-local-api.ts  dev-мок api/* (локальный запуск без Vercel)
 ```
 
-## 4. Потоки данных
+## 4. Критические потоки (хопы)
 
-### 4.1 Чтение контента (сайт)
-```
-api/content.ts (Redis via storage.ts)  ←  src/api/cms.ts  ←  App.tsx useEffect
-        └── fallback: src/data/content.ts (статичный) при ошибке/fetch timeout
-```
-- `CmsData` (src/types/cms.ts) — договор между Redis, API и фронтом.
-- `onContentChanged` (src/lib/cmsSync.ts) — подписка на изменения (рефетч при видимости вкладки).
+**Чтение контента:** `App.tsx → src/api/cms.ts:getCmsData → GET /api/content → storage.getContent(Redis) → normalizeCmsData` ; ошибка → статика.
 
-### 4.2 Заявка (форма)
-```
-BookingForm.tsx → api/submit-form.ts → { Telegram sendMessage, Resend email }
-        маска телефона +7 (…) — lib/validation.ts + Zod, honeypot, rate limit (1/IP/мин)
-```
+**Логин админки:** `Admin.tsx:login → POST /api/admin/session {password} → adminAuth.createAdminSession → Set-Cookie HttpOnly SameSite=Lax Path=/api Max-Age=2h + {csrfToken} → sessionStorage('planetup_admin_csrf')`.
 
-### 4.3 Админка (Telegram-бот)
-```
-Telegram → api/tg/webhook.ts:
-   1) проверка isAdmin(chatId) (storage.ts: настроенный admin chat)
-   2) message: /команда → bot.ts handleCommand
-   3) message c state → handleCallback (state machine: add/edit/delete/photo)
-   4) callback_query → handleCallback + answerCallbackQuery
-bot.ts → storage.ts (setAdminState/getAdminState/clearAdminState + CRUD секций)
-```
+**Сохранение контента:** `Admin.tsx:save → PUT /api/content (cookie + x-csrf-token) → hasValidAdminSession → cmsDataSchema.safeParse (STRICT — лишние поля = 400!) → setContent`. Клиентский замок: `globalErrors>0` дизейблит кнопку для ВСЕЙ панели.
 
-## 5. Ключевые файлы и их роли
+**Загрузка фото:** `ImageDropzone → uploadAdminImage: compressImageToWebp(FileReader dataURL→canvas→webp) → base64 JSON POST /api/upload → hasValidAdminSession → Buffer.from(b64) ≤4MB → @vercel/blob put(cms/<ts>.<ext>) → {url} → onChange в CmsData`.
 
-| Файл | Роль |
+**Ошибки UI:** всё через `useAdminToasts()` (toastContext) → стек справа сверху, role="alert", error 10s/success 5s.
+
+**Бот:** `Telegram → webhook.ts (secret header, ack 200 всегда) → bot.ts handleCommand/handleCallback/handleStatefulInput → storage.ts`. Поля правок — только из `botCmsGuard.EDIT_FIELD_ALLOWLIST`.
+
+**Форма записи:** `BookingForm → POST /api/submit-form → Zod+honeypot+rate-limit(1/IP/мин) → Telegram sendMessage + Resend`.
+
+## 5. Env-контракт
+
+Серверные: `ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET` (≥16 симв! иначе логин заблокирован — уже ловили),
+`BLOB_READ_WRITE_TOKEN` + `BLOB_STORE_ID`, `UPSTASH_REDIS_REST_URL/TOKEN`,
+`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_WEBHOOK_SECRET`, `RESEND_API_KEY`, `NOTIFICATION_EMAIL`.
+Клиентские `VITE_*` запрещены политикой секретов (CI проверяет). Пример: `.env.example`.
+
+## 6. Тесты
+
+unit(node): validation, submit-form, content-api, content, storage, submissions-api, tg-webhook, bot-security, admin-session-api, api-upload, image-compress.
+dom(jsdom, setup-dom.ts): photo-dropzones (hover-gate регрессия), admin-toast (тосты).
+Моки: `vi.mock('../src/lib/storage.js')` — пути ОТ ФАЙЛА ТЕСТА, суффикс `.js`; фабрики `vi.hoisted`; env через `stubEnv`.
+
+## 7. Грабли (дорогое, выученное)
+
+1. **vitest v4 projects НЕ наследуют root `resolve.alias`** — алиас `@` прописан в каждом проекте конфига.
+2. **zod strict** на всём CmsData: добавил поле в тип — обнови схему, иначе PUT = 400 Invalid content data.
+3. **Cookie Path=/api**: доступен только под /api/*; SameSite=Lax обязателен (иначе браузер не приложит к PUT).
+4. **CSP** в vercel.json жёсткий: img-src `self data: https:` (Blob-URL ок), connect-src только self+yandex. Новые внешние домены = правка CSP.
+5. **Обязательные фото** (`required: true` в SECTIONS, Admin.tsx) блокируют сохранение всей панели при пустом значении.
+6. Кнопки действий у фото должны быть видимы БЕЗ hover (тач) — закреплено тестом photo-dropzones.
+7. oxlint-ворнинги Admin.tsx (Date.now в render ~L545, setState-in-effect ~L910) — преждесуществующие, не трогать без нужды.
+8. LF/CRLF warnings от git на Windows — шум, игнорировать.
+9. `vercel env pull` кладёт значения В КАВЫЧКАХ — парсер обязан снимать кавычки (ловили фальшивый «невалидный токен»).
+10. Владелец запретил локальный рантайм: проверки — через push → CI/CD (Vercel deploy Ready).
+
+## 8. Известный долг / открытые вопросы (на 2026-08-23)
+
+- DNS `planetaup.com` не настроен (NXDOMAIN) — сайт живёт на vercel.app; владелец перенастроит.
+- Deployment Protection (SSO) закрывает даже продовый алиас — автоматическая проверка прода ограничена.
+- Мусор в Redis-CMS: `trainers`: «Тренер 1»×4 (ids copy-1787401621xxx) + `test`; `testimonials`: «QA Test»; легаси data:-URL (~56KB) в `groups[adults-base].photoUrl`.
+- gh CLI отсутствует; статус GH Actions смотреть в вебе/бейдже.
+
+## 9. Где что искать
+
+| Задача | Файлы |
 |---|---|
-| `api/content.ts` | GET контента: `{ groups, trainers, ... , settings }` из Redis |
-| `api/submit-form.ts` | POST заявки: валидация → Telegram → Resend |
-| `api/tg/webhook.ts` | Точка входа бота: auth, роутинг, ack всегда 200 |
-| `api/tg/bot.ts` | Все команды `/start /menu /schedule ...`, state machine по секциям, клавиатуры |
-| `src/lib/storage.ts` | **Единая точка доступа к Redis** (и для API, и для бота) |
-| `src/lib/validation.ts` | Zod-схемы (форма заявки, телефон) |
-| `src/types/cms.ts` | Типы контента (опора всего фронта) |
-| `src/data/content.ts` | Статичный fallback контент |
-| `src/api/cms.ts` | Клиентский слой fetch + дефолты |
-| `src/App.tsx` | Оркестратор: CMS-загрузка + 10 секций + SEO (Helmet) |
-| `src/components/BookingForm.tsx` | Форма записи (диалог в Hero) |
-| `src/sections/index.ts` | Barrel всех секций |
-| `vite-plugin-local-api.ts` | Dev-мок API (чтобы фронт работал без Vercel) |
-| `vitest.config.ts` | 2 проекта тестов: unit(node)/dom(jsdom) |
-
-## 6. Тесты (tests/)
-
-Конфиг: **два проекта** в `vitest.config.ts` — `unit` (node, `*.test.ts`) и `dom` (jsdom, `*.test.tsx`, setup `tests/setup-dom.ts`).
-
-| Файл | Покрывает |
-|---|---|
-| `validation.test.ts` | Zod-схемы формы |
-| `submit-form.test.ts` | хендлер заявки (моки env, fetch) |
-| `content-api.test.ts` | GET контента (мок storage.js) |
-| `storage.test.ts` | Redis-CRUD (мок fetch/upstash) |
-| `submissions-api.test.ts` | новые: обработка заявок (мок storage.js) |
-| `tg-webhook.test.ts` | webhook бота (мок storage.js + bot.js) |
-
-Правила моков (важно для новых тестов): пути в `vi.mock(...)` считаются **от файла теста** — `vi.mock('../src/lib/storage.js')` из `tests/`, `vi.mock('../api/tg/bot.js')`. Мок-фабрики через `vi.hoisted`, сброс `mockReset` в `beforeEach`, `stubEnv` для токенов.
-
-## 7. Конвенции и подводные камни
-
-- **Alias `@`** → `./src` (работает в vite, vitest, tsconfig).
-- **Единый источник контента** — `src/lib/storage.ts`; API-хендлеры не должны ходить в Redis напрямую.
-- **Webhook бота всегда отвечает 200** (даже при ошибках) — иначе Telegram ретраит.
-- **Формы**: обязательный чекбокс 152-ФЗ, honeypot, rate limit, маска `+7 (...) ...`.
-- **Медиа**: WebP в `public/media/`, сырьё в `raw-assets/` (не коммитится), оптимизация `scripts/optimize-media.mjs`.
-- **Три ADR** в `docs/adr/` — читать перед сменой архитектуры (особенно ADR-0003: CMS = локальный + Redis).
-- **Домен/глоссарий**: `CONTEXT.md` — термины (форма → заявка, секции, абонементы, etc).
-
-## 8. Где что искать по задачам
-
-| Задача | Смотреть |
-|---|---|
-| Правка текста/контента | `src/data/content.ts` + `src/types/cms.ts` |
-| Новая секция на сайте | `src/sections/*` + barrel `index.ts` + `App.tsx` |
-| Баг с формой | `api/submit-form.ts`, `src/lib/validation.ts`, `BookingForm.tsx` |
-| Баг с ботом | `api/tg/webhook.ts`, `api/tg/bot.ts`, `src/lib/storage.ts` |
-| Redis/контент API | `api/content.ts`, `src/lib/storage.ts`, `api/submissions.ts` |
-| Тесты | `vitest.config.ts`, `tests/*` (только `.ts` в unit, `.tsx` в dom) |
-| Сборка/деплой | `vercel.json`, `.github/workflows/`, `vite.config.ts` |
-| Дизайн/UI | `.opencode/skills/ui-ux-pro-max/`, `.scratch/DESIGN.md`, `src/index.css` |
-
----
-
-*Сгенерировано для передачи агенту. При больших изменениях структуры — обновить.*
+| Тексты/контент секций | SECTIONS в `Admin.tsx`, `types/cms.ts`, `cmsSchema.ts`, `data/content.ts` |
+| Фото-загрузка/отображение | `PhotoDropzones.tsx`, `imageUpload/imageCompress.ts`, `api/upload.ts`, CSP в vercel.json |
+| Auth/сессии/401 | `adminAuth.ts`, `api/admin/session.ts`, `imageUpload.ts` (CSRF key) |
+| Сохранение/валидация | `Admin.tsx:save/globalErrors`, `api/content.ts`, `cmsSchema.ts` |
+| Бот | `api/tg/webhook.ts`, `bot.ts`, `botCmsGuard.ts`, `storage.ts` |
+| Redis | `storage.ts` (только он), ключи: `cms:content`, `tg:*`, `rate:*` |
+| Тосты/UX ошибок | `toastContext.ts`, `toast.tsx` |
