@@ -1,6 +1,7 @@
 import { useRef, useState, type DragEvent } from 'react'
 import { Button } from '@/components/ui/Button'
 import { uploadAdminImage } from '@/lib/imageUpload'
+import { useAdminToasts } from '@/components/admin/toastContext'
 
 /**
  * Photo pickers for the admin CRUD editors.
@@ -29,6 +30,7 @@ export function ImageDropzone({
   const [dragging, setDragging] = useState(false)
   const [busy, setBusy] = useState(false)
   const [localError, setLocalError] = useState('')
+  const { error: toastError } = useAdminToasts()
 
   const handleFiles = async (files: FileList | null) => {
     const file = files?.[0]
@@ -38,7 +40,9 @@ export function ImageDropzone({
     try {
       onChange(await uploadAdminImage(file))
     } catch (e) {
-      setLocalError(e instanceof Error ? e.message : 'Не удалось загрузить файл')
+      const message = e instanceof Error ? e.message : 'Не удалось загрузить файл'
+      setLocalError(message)
+      toastError(`Загрузка фото не удалась: ${message}`)
     } finally {
       setBusy(false)
     }
@@ -140,16 +144,34 @@ export function ImageListDropzone({
   const [dragging, setDragging] = useState(false)
   const [busy, setBusy] = useState(false)
   const [localError, setLocalError] = useState('')
+  const { error: toastError } = useAdminToasts()
 
   const addFiles = async (files: FileList | null) => {
     if (!files || files.length === 0 || busy) return
     setLocalError('')
     setBusy(true)
     try {
-      const added = await Promise.all(Array.from(files).map((f) => uploadAdminImage(f)))
-      onChange([...value, ...added])
+      const added: string[] = []
+      let failed = 0
+      for (const f of Array.from(files)) {
+        try {
+          added.push(await uploadAdminImage(f))
+        } catch {
+          failed++
+        }
+      }
+      if (added.length > 0) onChange([...value, ...added])
+      if (failed > 0) {
+        const message =
+          added.length > 0
+            ? `Часть фотографий не загрузилась (${failed} из ${files.length})`
+            : 'Не удалось загрузить файлы — попробуйте ещё раз'
+        throw new Error(message)
+      }
     } catch (e) {
-      setLocalError(e instanceof Error ? e.message : 'Не удалось загрузить файл')
+      const message = e instanceof Error ? e.message : 'Не удалось загрузить файл'
+      setLocalError(message)
+      toastError(message)
     } finally {
       setBusy(false)
     }

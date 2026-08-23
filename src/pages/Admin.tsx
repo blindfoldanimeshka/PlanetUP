@@ -14,6 +14,8 @@ import { Card } from '@/components/ui/Card'
 import { AdminSidebar } from '@/components/admin/AdminSidebar'
 import { ADMIN_CSRF_STORAGE_KEY } from '@/lib/imageUpload'
 import { ImageDropzone, ImageListDropzone } from '@/components/admin/PhotoDropzones'
+import { AdminToastProvider } from '@/components/admin/toast'
+import { useAdminToasts } from '@/components/admin/toastContext'
 import { Helmet } from 'react-helmet-async'
 
 function adminHeaders(contentType = false): HeadersInit {
@@ -977,7 +979,8 @@ function SubmissionsViewer() {
   )
 }
 
-export function Admin() {
+function AdminPage() {
+  const { error: toastError, success: toastSuccess } = useAdminToasts()
   const [authed, setAuthed] = useState(
     () => typeof sessionStorage !== 'undefined' && Boolean(sessionStorage.getItem(ADMIN_CSRF_STORAGE_KEY)),
   )
@@ -986,7 +989,6 @@ export function Admin() {
   const [data, setData] = useState<CmsData | null>(null)
   const [initial, setInitial] = useState<CmsData | null>(null)
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'error' | 'validation'>('idle')
-  const [saveError, setSaveError] = useState('')
   const [searchParams, setSearchParams] = useSearchParams()
   const initialTabParam = searchParams.get('tab')
   const [active, setActive] = useState<NavKey>(
@@ -1029,12 +1031,15 @@ export function Admin() {
         setInitial(d)
       })
       .catch(() => {
-        if (!cancelled) setData(null)
+        if (!cancelled) {
+          setData(null)
+          toastError('Не удалось загрузить контент с сервера. Проверьте соединение и обновите страницу.')
+        }
       })
     return () => {
       cancelled = true
     }
-  }, [authed, dropLocalSession])
+  }, [authed, dropLocalSession, toastError])
 
   const login = async (e: FormEvent) => {
     e.preventDefault()
@@ -1086,10 +1091,10 @@ export function Admin() {
     if (!data) return
     if (globalErrors > 0) {
       setStatus('validation')
+      toastError('Нельзя сохранить: заполните обязательные поля (отмечены красным).')
       return
     }
     setStatus('saving')
-    setSaveError('')
     try {
       const res = await fetch('/api/content', {
         method: 'PUT',
@@ -1104,6 +1109,7 @@ export function Admin() {
           // instead of leaving the user in an editor that cannot save.
           dropLocalSession()
           setErr('Сессия истекла — войдите заново.')
+          toastError('Сессия истекла — войдите в админку заново.')
           return
         }
         const detail = typeof (body as { error?: unknown }).error === 'string'
@@ -1113,11 +1119,13 @@ export function Admin() {
       }
       setInitial(data)
       setStatus('saved')
+      toastSuccess('Сохранено ✓')
       notifyContentChanged()
     } catch (err) {
       console.error('Admin save failed:', err)
-      setSaveError(err instanceof Error ? err.message : 'Неизвестная ошибка')
+      const message = err instanceof Error ? err.message : 'Неизвестная ошибка'
       setStatus('error')
+      toastError(`Не удалось сохранить: ${message}`)
     }
   }
 
@@ -1226,8 +1234,8 @@ export function Admin() {
             </p>
           )}
           {status === 'error' && (
-            <p className="mb-4 rounded bg-min-error/10 p-2 text-sm text-min-error">
-              Ошибка сохранения{saveError ? `: ${saveError}` : ''}. Возможно, сессия истекла — войдите заново, или сервер недоступен (подробности — в консоли браузера).
+            <p className="mb-4 text-xs text-min-muted">
+              Последнее сохранение не удалось — подробности во всплывающем уведомлении и консоли браузера.
             </p>
           )}
 
@@ -1269,5 +1277,14 @@ export function Admin() {
         </main>
       )}
     </>
+  )
+}
+
+/** Public route component — mounts the admin toaster above the panel. */
+export function Admin() {
+  return (
+    <AdminToastProvider>
+      <AdminPage />
+    </AdminToastProvider>
   )
 }
