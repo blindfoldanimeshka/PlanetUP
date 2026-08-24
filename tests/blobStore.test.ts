@@ -30,4 +30,11 @@ describe('blobStore (local driver)', () => {
     await putBlob('media/gallery/photo.jpg', Buffer.from('x'), { contentType: 'image/jpeg' })
     expect(existsSync(resolve(localDir, 'media/gallery/photo.jpg'))).toBe(true)
   })
+
+  it('putBlob embeds PUBLIC_BASE_URL as an absolute URL when set', async () => {
+    vi.stubEnv('PUBLIC_BASE_URL', 'http://example.com')
+    const res = await putBlob('cms/test.webp', Buffer.from('hi'), { contentType: 'image/webp' })
+    expect(res.url).toBe('http://example.com/uploads/cms/test.webp')
+    expect(existsSync(resolve(localDir, 'cms/test.webp'))).toBe(true)
+  })
 })

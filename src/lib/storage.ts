@@ -37,8 +37,13 @@ function db(): Redis {
   return _redis
 }
 
+// Namespace prefix for CMS keys. Default 'cms' keeps production keys unchanged
+// ('cms:content'). Set CMS_KEY_PREFIX (e.g. 'local') in a self-hosted Docker instance
+// to isolate its content from a shared Redis used by production.
+const CMS_KEY_PREFIX = process.env.CMS_KEY_PREFIX || 'cms'
+
 const KEYS = {
-  content: 'cms:content',          // full CmsData blob
+  content: `${CMS_KEY_PREFIX}:content`,          // full CmsData blob
   adminState: (chatId: number) => `tg:state:${chatId}`,  // conversation state
   adminChatIds: 'tg:admins',       // set of authorized admin chat IDs
 } as const
@@ -229,7 +234,7 @@ export async function isAdmin(chatId: number): Promise<boolean> {
 
 /* ---------- Submissions (booking inquiries) ---------- */
 
-const SUBMISSIONS_KEY = 'cms:submissions'
+const SUBMISSIONS_KEY = `${CMS_KEY_PREFIX}:submissions`
 const BOOKING_RATE_LIMIT_SECONDS = 60
 
 export interface Submission {

@@ -324,9 +324,15 @@ docker compose --env-file .env.docker up --build
 | `BLOB_DRIVER` | `local` (Docker) или `vercel` (по умолчанию, прод) |
 | `BLOB_LOCAL_DIR` | Каталог на диске (в volume), default `/app/uploads` |
 | `BLOB_PUBLIC_PREFIX` | Публичный префикс URL, default `/uploads` |
+| `CMS_KEY_PREFIX` | Префикс ключей Redis для контента/заявок (`cms:content`). `local` изолирует инстанс от прод-контента в общем Redis |
+| `PUBLIC_BASE_URL` | Абсолютный origin в stored-URL картинок (`http://localhost:8080` для локально, `https://domain` для VPS). Без него — относительные `/uploads/...` |
 | `UPSTASH_REDIS_REST_URL/TOKEN` | Контент + сессии + состояние бота |
 | `TELEGRAM_BOT_TOKEN` | Нужен контейнеру `bot` (и `site` для webhook) |
 | `ADMIN_PASSWORD` / `ADMIN_SESSION_SECRET` | Доступ к `/admin` |
+
+> ⚠️ При общем Redis с продакшеном обязательно ставь `CMS_KEY_PREFIX=local` и `PUBLIC_BASE_URL` —
+> иначе локальные загрузки перезапишут прод-контент относительными URL, которые на Vercel не откроются.
+> Для полноценного self-host'а на VPS подними отдельную БД Upstash и задай свои `UPSTASH_REDIS_REST_URL/TOKEN`.
 
 Остальные переменные — см. раздел «Переменные окружения» выше.
 

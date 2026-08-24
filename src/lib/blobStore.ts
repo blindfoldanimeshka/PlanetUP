@@ -10,6 +10,13 @@ export interface BlobStoreConfig {
   localDir: string
   /** Local driver: public URL prefix served by the web server (no trailing slash). */
   publicPrefix: string
+  /**
+   * Local driver: absolute origin embedded in stored URLs (e.g. `https://host`).
+   * Empty → store origin-relative URLs (`/uploads/...`), which only resolve on the
+   * deployment that serves them. Set it (e.g. via PUBLIC_BASE_URL) so stored URLs
+   * are portable across deployments and safe to share in a common Redis.
+   */
+  publicBaseUrl: string
 }
 
 export interface PutBlobResult {
@@ -32,6 +39,7 @@ export function resolveBlobConfig(): BlobStoreConfig {
     driver,
     localDir: process.env.BLOB_LOCAL_DIR || './uploads',
     publicPrefix: (process.env.BLOB_PUBLIC_PREFIX || '/uploads').replace(/\/+$/, ''),
+    publicBaseUrl: (process.env.PUBLIC_BASE_URL || '').replace(/\/+$/, ''),
   }
 }
 
@@ -55,7 +63,12 @@ export async function putBlob(
     const full = resolve(cfg.localDir, pathname)
     await mkdir(dirname(full), { recursive: true })
     await writeFile(full, body)
-    return { url: `${cfg.publicPrefix}/${pathname}`, pathname }
+    // Embed the absolute origin when configured, so the stored URL is portable
+    // and works from any deployment that fronts the same uploads volume.
+    const url = cfg.publicBaseUrl
+      ? `${cfg.publicBaseUrl}${cfg.publicPrefix}/${pathname}`
+      : `${cfg.publicPrefix}/${pathname}`
+    return { url, pathname }
   }
 
   // Vercel Blob — identical call shape to the previous inline usage.
