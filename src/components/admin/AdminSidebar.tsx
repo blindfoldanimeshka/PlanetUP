@@ -14,6 +14,7 @@ import {
   SidebarRail,
   SidebarTrigger,
 } from "@/components/animate-ui/components/radix/sidebar";
+import { shouldSidebarDefaultOpen } from "@/lib/sidebarDefaults";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -106,7 +107,13 @@ export function AdminSidebar({
   const current = SECTIONS.find((s) => s.key === activeSection) ?? SECTIONS[0];
 
   return (
-    <SidebarProvider>
+    <SidebarProvider
+      defaultOpen={
+        typeof window !== "undefined"
+          ? shouldSidebarDefaultOpen(window.innerWidth)
+          : true
+      }
+    >
       <Sidebar
         collapsible="icon"
         className="[&_[data-slot=sidebar-inner]]:bg-transparent [&_[data-slot=sidebar-container]]:border-r-0"
