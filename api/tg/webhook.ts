@@ -23,6 +23,24 @@ import { handleCommand, handleCallback } from './bot.js'
 
 const TELEGRAM_API = (token: string) => `https://api.telegram.org/bot${token}`
 
+/** Minimal shape of the Telegram update fields this handler consumes. */
+export interface TgPhotoSize {
+  file_id: string
+}
+
+export interface TgUpdate {
+  message?: {
+    chat?: { id?: number }
+    text?: string
+    photo?: TgPhotoSize[]
+  }
+  callback_query?: {
+    id: string
+    data?: string
+    message?: { chat?: { id?: number } }
+  }
+}
+
 function matchesWebhookSecret(received: string | string[] | undefined, expected: string): boolean {
   const value = Array.isArray(received) ? received[0] : received
   if (!value) return false
@@ -31,7 +49,7 @@ function matchesWebhookSecret(received: string | string[] | undefined, expected:
   return left.length === right.length && timingSafeEqual(left, right)
 }
 
-async function tgFetch(token: string, method: string, body: Record<string, unknown>) {
+export async function tgFetch(token: string, method: string, body: Record<string, unknown>) {
   const res = await fetch(TELEGRAM_API(token) + `/${method}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -70,7 +88,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(200).json({ ok: true }) // ack to avoid Telegram retries
   }
 
-  const update = req.body as any
+  const update = req.body as TgUpdate
 
   try {
     // --- Message ---

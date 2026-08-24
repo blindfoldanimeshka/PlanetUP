@@ -23,14 +23,30 @@ import {
   clearAdminState,
   type AdminState,
 } from '../../src/lib/storage.js'
-import type { Group, Subscription, Trainer, LifePost, Testimonial, GalleryItem } from '../../src/types/cms.js'
+import type { Group, Subscription, Trainer, LifePost, Testimonial, GalleryItem, SiteSettings } from '../../src/types/cms.js'
 import { escapeHtml } from '../../src/lib/escapeHtml.js'
-import { isAllowedEditField, sanitizeCmsText } from '../../src/lib/botCmsGuard.js'
+import { EDIT_FIELD_ALLOWLIST, isAllowedEditField, sanitizeCmsText } from '../../src/lib/botCmsGuard.js'
 import { sendMessage } from './webhook.js'
+import { putBlob, resolveBlobConfig } from '../../src/lib/blobStore.js'
 
-/* ------------------------------------------------------------------ */
-/*  Keyboard builders                                                  */
-/* ------------------------------------------------------------------ */
+type InlineKeyboard = { inline_keyboard: { text: string; callback_data: string }[][] }
+
+function uid(prefix: string) {
+  return `${prefix}-${Date.now().toString(36)}`
+}
+
+async function reply(token: string, chatId: number, text: string, keyboard?: InlineKeyboard) {
+  return sendMessage(token, chatId, text, keyboard ? { reply_markup: keyboard } : undefined)
+}
+
+/**
+ * Assign an allowlisted CMS field on a stored item.
+ * Callers MUST validate (section, field) via isAllowedEditField first —
+ * this is the single deliberate cast point for dynamic field writes.
+ */
+function setEditableField(item: object, field: string, value: string): void {
+  ;(item as Record<string, unknown>)[field] = value
+}
 
 function mainMenuKeyboard() {
   return {
@@ -74,22 +90,6 @@ function editFieldsKeyboard(section: string, id: string, fields: string[]) {
 function cancelKeyboard() {
   return { inline_keyboard: [[{ text: '❌ Отмена', callback_data: 'cancel' }]] }
 }
-
-/* ------------------------------------------------------------------ */
-/*  Helpers                                                            */
-/* ------------------------------------------------------------------ */
-
-function uid(prefix: string) {
-  return `${prefix}-${Date.now().toString(36)}`
-}
-
-async function reply(token: string, chatId: number, text: string, keyboard?: any) {
-  return sendMessage(token, chatId, text, keyboard ? { reply_markup: keyboard } : undefined)
-}
-
-/* ------------------------------------------------------------------ */
-/*  Commands                                                           */
-/* ------------------------------------------------------------------ */
 
 export async function handleCommand(token: string, chatId: number, text: string) {
   const cmd = text.split(/\s+/)[0].toLowerCase()
@@ -149,10 +149,6 @@ export async function handleCommand(token: string, chatId: number, text: string)
       await reply(token, chatId, 'Неизвестная команда. Напишите /menu для показа меню.')
   }
 }
-
-/* ------------------------------------------------------------------ */
-/*  Section views                                                      */
-/* ------------------------------------------------------------------ */
 
 async function showSection(token: string, chatId: number, section: string) {
   await clearAdminState(chatId)
@@ -232,17 +228,15 @@ async function showSection(token: string, chatId: number, section: string) {
   }
 }
 
-/* ------------------------------------------------------------------ */
-/*  View item details                                                  */
-/* ------------------------------------------------------------------ */
-
 async function viewItem(token: string, chatId: number, section: string, id: string) {
   switch (section) {
     case 'schedule': {
       const groups = await getGroups()
       const g = groups.find((x: Group) => x.id === id)
       if (!g) return await reply(token, chatId, 'Группа не найдена.')
-      const schedule = g.schedule.map((s: any) => `${s.day} ${s.time}${s.note ? ` (${s.note})` : ''}`).join('\n')
+      const schedule = g.schedule
+        .map((slot) => `${slot.day} ${slot.time}${slot.note ? ` (${slot.note})` : ''}`)
+        .join('\n')
       await reply(
         token,
         chatId,
@@ -313,10 +307,6 @@ async function viewItem(token: string, chatId: number, section: string, id: stri
     }
   }
 }
-
-/* ------------------------------------------------------------------ */
-/*  Add item flows                                                     */
-/* ------------------------------------------------------------------ */
 
 async function startAdd(token: string, chatId: number, section: string) {
   switch (section) {
@@ -398,42 +388,27 @@ async function startAdd(token: string, chatId: number, section: string) {
   }
 }
 
-/* ------------------------------------------------------------------ */
-/*  Edit item flows                                                    */
-/* ------------------------------------------------------------------ */
-
 async function startEdit(token: string, chatId: number, section: string, id: string) {
-  const fields = {
-    schedule: ['name', 'category', 'level', 'description'],
-    subscriptions: ['name', 'price', 'description', 'conditions'],
-    team: ['name', 'specialization', 'bio'],
-    life: ['title', 'date', 'text'],
-    reviews: ['name', 'text'],
-  }[section] ?? []
-
   if (section === 'contacts') {
     await setAdminState(chatId, { section, action: 'edit', targetId: 'settings', updatedAt: Date.now() })
     await reply(
       token,
       chatId,
       '<b>📇 Редактирование контактов</b>\n\nКакое поле редактируем?',
-      editFieldsKeyboard('contacts', 'settings', ['phone', 'address', 'email', 'vk', 'telegram', 'whatsapp'])
+      editFieldsKeyboard('contacts', 'settings', [...EDIT_FIELD_ALLOWLIST.contacts])
     )
     return
   }
 
+  const fields = EDIT_FIELD_ALLOWLIST[section] ?? []
   await setAdminState(chatId, { section, action: 'edit', targetId: id, updatedAt: Date.now() })
   await reply(
     token,
     chatId,
     '<b>✏️ Редактирование</b>\n\nКакое поле меняем?',
-    editFieldsKeyboard(section, id, fields)
+    editFieldsKeyboard(section, id, [...fields])
   )
 }
-
-/* ------------------------------------------------------------------ */
-/*  Delete item                                                        */
-/* ------------------------------------------------------------------ */
 
 async function deleteItem(token: string, chatId: number, section: string, id: string) {
   switch (section) {
@@ -460,14 +435,10 @@ async function deleteItem(token: string, chatId: number, section: string, id: st
   await showSection(token, chatId, section)
 }
 
-/* ------------------------------------------------------------------ */
-/*  State machine — handle text/callback based on current state        */
-/* ------------------------------------------------------------------ */
-
 export async function handleCallback(
   token: string,
   chatId: number,
-  input: { type: string; text?: string; data?: string; photo?: any[] },
+  input: { type: string; text?: string; data?: string; photo?: { file_id: string }[] },
   state?: AdminState
 ) {
   const text = input.text?.trim() ?? ''
@@ -538,10 +509,6 @@ export async function handleCallback(
   }
 }
 
-/* ------------------------------------------------------------------ */
-/*  Stateful text input handler                                        */
-/* ------------------------------------------------------------------ */
-
 async function handleStatefulInput(token: string, chatId: number, state: AdminState, text: string) {
   const { section, action, draft } = state
 
@@ -571,7 +538,7 @@ async function handleStatefulInput(token: string, chatId: number, state: AdminSt
         return
       }
       if (text === '') {
-        await upsertGroup(d as any)
+        await upsertGroup(d as Group)
         await clearAdminState(chatId)
         await reply(token, chatId, '✅ Группа добавлена!')
         await showSection(token, chatId, 'schedule')
@@ -608,7 +575,7 @@ async function handleStatefulInput(token: string, chatId: number, state: AdminSt
       if (!d.conditions) {
         d.conditions = text
         d.sortOrder = (await getSubscriptions()).length + 1
-        await upsertSubscription(d as any)
+        await upsertSubscription(d as Subscription)
         await clearAdminState(chatId)
         await reply(token, chatId, '✅ Абонемент добавлен!')
         await showSection(token, chatId, 'subscriptions')
@@ -648,7 +615,7 @@ async function handleStatefulInput(token: string, chatId: number, state: AdminSt
       }
       if (!d.text) {
         d.text = text
-        await upsertLifePost(d as any)
+        await upsertLifePost(d as LifePost)
         await clearAdminState(chatId)
         await reply(token, chatId, '✅ Пост добавлен!')
         await showSection(token, chatId, 'life')
@@ -666,7 +633,7 @@ async function handleStatefulInput(token: string, chatId: number, state: AdminSt
       }
       if (!d.text) {
         d.text = text
-        await upsertTestimonial(d as any)
+        await upsertTestimonial(d as Testimonial)
         await clearAdminState(chatId)
         await reply(token, chatId, '✅ Отзыв добавлен!')
         await showSection(token, chatId, 'reviews')
@@ -686,7 +653,7 @@ async function handleStatefulInput(token: string, chatId: number, state: AdminSt
       if (!settings) return
       if (!isAllowedEditField('contacts', field)) return
       const sanitized = sanitizeCmsText(text)
-      const keyMap: Record<string, any> = {
+      const keyMap: Record<string, (v: string) => SiteSettings> = {
         phone: (v: string) => ({ ...settings, phone: v, phoneHref: `tel:${v.replace(/\D/g, '')}` }),
         address: (v: string) => ({ ...settings, address: v }),
         email: (v: string) => ({ ...settings, email: v }),
@@ -711,7 +678,7 @@ async function handleStatefulInput(token: string, chatId: number, state: AdminSt
         const groups = await getGroups()
         const g = groups.find((x: Group) => x.id === id)
         if (g) {
-          ;(g as any)[f] = v
+          setEditableField(g, f, v)
           await upsertGroup(g)
         }
       },
@@ -719,7 +686,7 @@ async function handleStatefulInput(token: string, chatId: number, state: AdminSt
         const subs = await getSubscriptions()
         const s = subs.find((x: Subscription) => x.id === id)
         if (s) {
-          ;(s as any)[f] = v
+          setEditableField(s, f, v)
           await upsertSubscription(s)
         }
       },
@@ -727,7 +694,7 @@ async function handleStatefulInput(token: string, chatId: number, state: AdminSt
         const trainers = await getTrainers()
         const t = trainers.find((x: Trainer) => x.id === id)
         if (t) {
-          ;(t as any)[f] = v
+          setEditableField(t, f, v)
           await upsertTrainer(t)
         }
       },
@@ -735,7 +702,7 @@ async function handleStatefulInput(token: string, chatId: number, state: AdminSt
         const posts = await getLifePosts()
         const p = posts.find((x: LifePost) => x.id === id)
         if (p) {
-          ;(p as any)[f] = v
+          setEditableField(p, f, v)
           await upsertLifePost(p)
         }
       },
@@ -743,7 +710,7 @@ async function handleStatefulInput(token: string, chatId: number, state: AdminSt
         const revs = await getTestimonials()
         const r = revs.find((x: Testimonial) => x.id === id)
         if (r) {
-          ;(r as any)[f] = v
+          setEditableField(r, f, v)
           await upsertTestimonial(r)
         }
       },
@@ -759,11 +726,7 @@ async function handleStatefulInput(token: string, chatId: number, state: AdminSt
   }
 }
 
-/* ------------------------------------------------------------------ */
-/*  Photo upload handler                                               */
-/* ------------------------------------------------------------------ */
-
-async function handlePhotoUpload(token: string, chatId: number, state: AdminState, photo: any[]) {
+async function handlePhotoUpload(token: string, chatId: number, state: AdminState, photo: { file_id: string }[]) {
   // Get the largest photo
   const largest = photo[photo.length - 1]
   const fileId = largest.file_id
@@ -784,28 +747,38 @@ async function handlePhotoUpload(token: string, chatId: number, state: AdminStat
 
   // Download the file
   const fileData = await fetch(fileUrl).then((r) => r.arrayBuffer())
+  const buffer = Buffer.from(fileData)
 
-  // Store in /public/media via Vercel Blob or save to a known location
-  // For now, we'll use a simple approach: save to public/media if possible,
-  // otherwise store the Telegram file_id as the URL (Telegram serves it)
-  const publicPath = `/media/${state.section}/${fileName}`
-
-  // Write to public/media (works on local dev; on Vercel use Blob)
-  try {
-    const { writeFileSync, mkdirSync } = await import('node:fs')
-    const { resolve } = await import('node:path')
-    const dir = resolve(process.cwd(), 'public', 'media', state.section ?? 'gallery')
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(resolve(dir, fileName), Buffer.from(fileData))
-  } catch {
-    // On Vercel, filesystem is read-only — fall back to Telegram CDN URL
+  // Resolve where the public URL lives. On the local/Docker driver we persist
+  // the bytes to the shared volume via putBlob (served under BLOB_PUBLIC_PREFIX);
+  // on Vercel we keep the original public/media write, which falls back to the
+  // Telegram CDN when the filesystem is read-only.
+  const cfg = resolveBlobConfig()
+  let storedUrl: string
+  if (cfg.driver === 'local') {
+    const blob = await putBlob(`media/${state.section ?? 'gallery'}/${fileName}`, buffer, {
+      contentType: 'image/jpeg',
+    })
+    storedUrl = blob.url
+  } else {
+    const publicPath = `/media/${state.section}/${fileName}`
+    try {
+      const { writeFileSync, mkdirSync } = await import('node:fs')
+      const { resolve } = await import('node:path')
+      const dir = resolve(process.cwd(), 'public', 'media', state.section ?? 'gallery')
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(resolve(dir, fileName), buffer)
+    } catch {
+      // On Vercel, filesystem is read-only — fall back to Telegram CDN URL
+    }
+    storedUrl = publicPath
   }
 
   // Update the draft or item
   const d = state.draft as Record<string, any> ?? {}
   if (state.section === 'team') {
-    d.photoUrl = publicPath
-    await upsertTrainer(d as any)
+    d.photoUrl = storedUrl
+    await upsertTrainer(d as Trainer)
     await clearAdminState(chatId)
     await reply(token, chatId, '✅ Тренер добавлен с фото!')
     await showSection(token, chatId, 'team')
@@ -815,7 +788,7 @@ async function handlePhotoUpload(token: string, chatId: number, state: AdminStat
   if (state.section === 'gallery') {
     await addGalleryItem({
       id: uid('gal'),
-      photoUrl: publicPath,
+      photoUrl: storedUrl,
       category: d.category ?? 'adults',
       sortOrder: (await getGallery()).length + 1,
     })

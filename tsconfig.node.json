@@ -7,6 +7,7 @@
     "module": "nodenext",
     "types": ["node"],
     "skipLibCheck": true,
+    "esModuleInterop": true,
     "paths": {
       "@/*": ["./src/*"]
     },
@@ -24,5 +25,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["vite.config.ts", "api/**/*.ts", "src/lib/storage.ts", "src/types/cms.ts"]
+  "include": ["vite.config.ts", "api/**/*.ts", "server", "src/lib/storage.ts", "src/lib/blobStore.ts", "src/types/cms.ts"]
 }

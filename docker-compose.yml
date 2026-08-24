@@ -1,0 +1,46 @@
+services:
+  site:
+    build:
+      context: .
+      dockerfile: Dockerfile.site
+    ports:
+      - "8080:3000"
+    environment:
+      NODE_ENV: production
+      HOST: "0.0.0.0"
+      BLOB_DRIVER: local
+      BLOB_LOCAL_DIR: /app/uploads
+      BLOB_PUBLIC_PREFIX: /uploads
+      PORT: "3000"
+      UPSTASH_REDIS_REST_URL: ${UPSTASH_REDIS_REST_URL}
+      UPSTASH_REDIS_REST_TOKEN: ${UPSTASH_REDIS_REST_TOKEN}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      ADMIN_SESSION_SECRET: ${ADMIN_SESSION_SECRET}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET}
+      RESEND_API_KEY: ${RESEND_API_KEY}
+      NOTIFICATION_EMAIL: ${NOTIFICATION_EMAIL}
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      - bot
+    restart: unless-stopped
+
+  bot:
+    build:
+      context: .
+      dockerfile: Dockerfile.bot
+    environment:
+      NODE_ENV: production
+      BLOB_DRIVER: local
+      BLOB_LOCAL_DIR: /app/uploads
+      BLOB_PUBLIC_PREFIX: /uploads
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      UPSTASH_REDIS_REST_URL: ${UPSTASH_REDIS_REST_URL}
+      UPSTASH_REDIS_REST_TOKEN: ${UPSTASH_REDIS_REST_TOKEN}
+    volumes:
+      - uploads:/app/uploads
+    restart: unless-stopped
+
+volumes:
+  uploads:

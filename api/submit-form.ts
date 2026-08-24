@@ -8,10 +8,7 @@ import {
 import { escapeHtml } from '../src/lib/escapeHtml.js'
 import { addSubmission, claimSubmissionRateLimit } from '../src/lib/storage.js'
 
-/* ------------------------------------------------------------------ */
-/*  Rate limiting — shared Upstash Redis (atomic SET NX EX).          */
-/*  Survives cold starts and scales across serverless instances.      */
-/* ------------------------------------------------------------------ */
+// Rate limiting — shared Upstash Redis (atomic SET NX EX); survives cold starts.
 const sourceLabels: Record<string, string> = {
   vk: 'ВКонтакте',
   instagram: 'Instagram',
@@ -27,11 +24,8 @@ function formatPhoneE164(phone: string): string {
   return `+${digits}`
 }
 
-/* ------------------------------------------------------------------ */
-/*  Telegram-safe HTML escaping                                       */
-/*  Only these tags are allowed in parse_mode='HTML':                 */
-/*  b, strong, i, em, u, ins, s, strike, del, span, a                */
-/* ------------------------------------------------------------------ */
+// Telegram-safe HTML escaping: only b/i/u/s/a/span-class tags are allowed
+// in parse_mode='HTML', so <, >, & and quotes must be escaped before send.
 function escapeTelegramHtml(raw: string): string {
   return raw
     .replace(/&/g, '&amp;')
@@ -340,7 +334,7 @@ export default async function handler(
 
   // Persist submission for the admin panel (non-fatal if storage fails)
   try {
-    await addSubmission(data as unknown as Record<string, unknown>)
+    await addSubmission(data)
   } catch (err) {
     console.error('Failed to persist submission:', err instanceof Error ? err.message : err)
   }

@@ -288,6 +288,50 @@ npx tsx scripts/seed-redis.ts
 
 ---
 
+## 🐳 Docker (сайт + бот в контейнерах)
+
+Проект можно поднять локально или на VPS целиком в Docker — фронтенд, API и
+Telegram-бот в отдельных контейнерах. Продакшен на Vercel при этом не трогается:
+код по умолчанию работает через Vercel Blob (`BLOB_DRIVER=vercel`), а в Docker
+включается локальное хранилище файлов (`BLOB_DRIVER=local`).
+
+### Быстрый старт
+
+```bash
+# 1. Собрать SPA локально (нужен dist/ — он копируется в образ сайта)
+npm run build
+
+# 2. Переменные окружения
+cp .env.docker.example .env.docker
+#    заполни TELEGRAM_BOT_TOKEN, UPSTASH_REDIS_REST_URL/TOKEN, ADMIN_PASSWORD, ...
+
+# 3. Сборка и запуск (сайт :8080, бот в фоне)
+docker compose --env-file .env.docker up --build
+```
+
+- **site** — Express-адаптер поверх `api/*` (mount тех же Vercel-функций) + отдача
+  собранного SPA из `dist/`. Фото пишутся в общий volume `uploads` и отдаются по
+  `/uploads/...` (разрешено CSP `img-src 'self'`).
+- **bot** — long-polling режим (`server/bot-poll.ts`), переиспользует ту же логику
+  `bot.ts`. При старте снимает webhook, чтобы не было конфликта.
+
+Открой [http://localhost:8080](http://localhost:8080). Админка — `/admin`.
+
+### Переменные (Docker)
+
+| Переменная | Назначение |
+|-----------|-----------|
+| `BLOB_DRIVER` | `local` (Docker) или `vercel` (по умолчанию, прод) |
+| `BLOB_LOCAL_DIR` | Каталог на диске (в volume), default `/app/uploads` |
+| `BLOB_PUBLIC_PREFIX` | Публичный префикс URL, default `/uploads` |
+| `UPSTASH_REDIS_REST_URL/TOKEN` | Контент + сессии + состояние бота |
+| `TELEGRAM_BOT_TOKEN` | Нужен контейнеру `bot` (и `site` для webhook) |
+| `ADMIN_PASSWORD` / `ADMIN_SESSION_SECRET` | Доступ к `/admin` |
+
+Остальные переменные — см. раздел «Переменные окружения» выше.
+
+---
+
 ## 📄 Лицензия
 
 Private © 2025 Планета UP

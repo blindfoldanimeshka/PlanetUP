@@ -2,10 +2,6 @@ import { Redis } from '@upstash/redis'
 import { createHash } from 'node:crypto'
 import type { CmsData, GalleryItem, Group, Subscription, Trainer, LifePost, Testimonial } from '../types/cms.js'
 
-/* ------------------------------------------------------------------ */
-/*  Redis connection (lazy)                                             */
-/*  Created on first use so env vars are loaded by then.               */
-/* ------------------------------------------------------------------ */
 
 let _redis: Redis | null = null
 
@@ -33,24 +29,13 @@ export function getRedisConfig(): { url: string; token: string } {
   return { url, token }
 }
 
-function getRedis(): Redis {
+/** Lazy singleton: created on first use so env vars are loaded by then. */
+function db(): Redis {
   if (!_redis) {
-    const { url, token } = getRedisConfig()
-    _redis = new Redis({ url, token })
+    _redis = new Redis(getRedisConfig())
   }
   return _redis
 }
-
-// Direct access if needed (forces init)
-const redis = new Proxy({} as Redis, {
-  get(_target, prop) {
-    return (getRedis() as any)[prop]
-  },
-})
-
-/* ------------------------------------------------------------------ */
-/*  Keys                                                               */
-/* ------------------------------------------------------------------ */
 
 const KEYS = {
   content: 'cms:content',          // full CmsData blob
@@ -58,21 +43,16 @@ const KEYS = {
   adminChatIds: 'tg:admins',       // set of authorized admin chat IDs
 } as const
 
-/* ------------------------------------------------------------------ */
-/*  Content (whole-site read/write)                                    */
-/* ------------------------------------------------------------------ */
 
 export async function getContent(): Promise<CmsData | null> {
-  return await redis.get<CmsData>(KEYS.content)
+  return await db().get<CmsData>(KEYS.content)
 }
 
 export async function setContent(data: CmsData): Promise<void> {
-  await redis.set(KEYS.content, data)
+  await db().set(KEYS.content, data)
 }
 
-/* ------------------------------------------------------------------ */
-/*  Section helpers — read section, mutate, write back                 */
-/* ------------------------------------------------------------------ */
+// Section helpers — read section, mutate, write back
 
 /**
  * Read-modify-write for a single CMS section.
@@ -101,6 +81,14 @@ async function mutate<T extends keyof CmsData>(
   return next
 }
 
+/** Insert-or-replace by id, mutating the array in place. */
+function upsertById<T extends { id: string }>(list: T[], item: T): T[] {
+  const idx = list.findIndex((x) => x.id === item.id)
+  if (idx >= 0) list[idx] = item
+  else list.push(item)
+  return list
+}
+
 /* ---------- Schedule (groups) ---------- */
 
 export async function getGroups(): Promise<Group[]> {
@@ -109,12 +97,7 @@ export async function getGroups(): Promise<Group[]> {
 }
 
 export async function upsertGroup(group: Group): Promise<void> {
-  await mutate('groups', (groups: Group[]) => {
-    const idx = groups.findIndex((g: Group) => g.id === group.id)
-    if (idx >= 0) groups[idx] = group
-    else groups.push(group)
-    return groups
-  })
+  await mutate('groups', (groups: Group[]) => upsertById(groups, group))
 }
 
 export async function deleteGroup(id: string): Promise<void> {
@@ -129,12 +112,7 @@ export async function getSubscriptions(): Promise<Subscription[]> {
 }
 
 export async function upsertSubscription(sub: Subscription): Promise<void> {
-  await mutate('subscriptions', (subs: Subscription[]) => {
-    const idx = subs.findIndex((s: Subscription) => s.id === sub.id)
-    if (idx >= 0) subs[idx] = sub
-    else subs.push(sub)
-    return subs
-  })
+  await mutate('subscriptions', (subs: Subscription[]) => upsertById(subs, sub))
 }
 
 export async function deleteSubscription(id: string): Promise<void> {
@@ -149,12 +127,7 @@ export async function getTrainers(): Promise<Trainer[]> {
 }
 
 export async function upsertTrainer(trainer: Trainer): Promise<void> {
-  await mutate('trainers', (t: Trainer[]) => {
-    const idx = t.findIndex((x: Trainer) => x.id === trainer.id)
-    if (idx >= 0) t[idx] = trainer
-    else t.push(trainer)
-    return t
-  })
+  await mutate('trainers', (t: Trainer[]) => upsertById(t, trainer))
 }
 
 export async function deleteTrainer(id: string): Promise<void> {
@@ -184,12 +157,7 @@ export async function getLifePosts(): Promise<LifePost[]> {
 }
 
 export async function upsertLifePost(post: LifePost): Promise<void> {
-  await mutate('lifePosts', (p: LifePost[]) => {
-    const idx = p.findIndex((x: LifePost) => x.id === post.id)
-    if (idx >= 0) p[idx] = post
-    else p.push(post)
-    return p
-  })
+  await mutate('lifePosts', (p: LifePost[]) => upsertById(p, post))
 }
 
 export async function deleteLifePost(id: string): Promise<void> {
@@ -204,12 +172,7 @@ export async function getTestimonials(): Promise<Testimonial[]> {
 }
 
 export async function upsertTestimonial(t: Testimonial): Promise<void> {
-  await mutate('testimonials', (r: Testimonial[]) => {
-    const idx = r.findIndex((x: Testimonial) => x.id === t.id)
-    if (idx >= 0) r[idx] = t
-    else r.push(t)
-    return r
-  })
+  await mutate('testimonials', (r: Testimonial[]) => upsertById(r, t))
 }
 
 export async function deleteTestimonial(id: string): Promise<void> {
@@ -230,10 +193,6 @@ export async function updateSettings(settings: CmsData['settings']): Promise<voi
   await setContent(current)
 }
 
-/* ------------------------------------------------------------------ */
-/*  Admin state (conversation context)                                 */
-/* ------------------------------------------------------------------ */
-
 export interface AdminState {
   section: string          // e.g. "schedule", "subscriptions"
   action: string           // e.g. "edit", "add", "awaitingPrice"
@@ -243,28 +202,24 @@ export interface AdminState {
 }
 
 export async function getAdminState(chatId: number): Promise<AdminState | null> {
-  return await redis.get<AdminState>(KEYS.adminState(chatId))
+  return await db().get<AdminState>(KEYS.adminState(chatId))
 }
 
 export async function setAdminState(chatId: number, state: AdminState): Promise<void> {
-  await redis.set(KEYS.adminState(chatId), state, { ex: 3600 }) // 1h TTL
+  await db().set(KEYS.adminState(chatId), state, { ex: 3600 }) // 1h TTL
 }
 
 export async function clearAdminState(chatId: number): Promise<void> {
-  await redis.del(KEYS.adminState(chatId))
+  await db().del(KEYS.adminState(chatId))
 }
 
-/* ------------------------------------------------------------------ */
-/*  Admin authorization                                                */
-/* ------------------------------------------------------------------ */
-
 export async function getAdminChatIds(): Promise<number[]> {
-  const ids = await redis.smembers(KEYS.adminChatIds)
+  const ids = await db().smembers(KEYS.adminChatIds)
   return ids.map(Number)
 }
 
 export async function addAdminChatId(chatId: number): Promise<void> {
-  await redis.sadd(KEYS.adminChatIds, chatId)
+  await db().sadd(KEYS.adminChatIds, chatId)
 }
 
 export async function isAdmin(chatId: number): Promise<boolean> {
@@ -291,14 +246,14 @@ export async function addSubmission(payload: Record<string, unknown>): Promise<S
     status: 'new',
     payload,
   }
-  await redis.lpush(SUBMISSIONS_KEY, sub)
+  await db().lpush(SUBMISSIONS_KEY, sub)
   return sub
 }
 
 /** Atomically reserves one booking-form submission per client per minute. */
 export async function claimSubmissionRateLimit(clientIp: string): Promise<boolean> {
   const key = createHash('sha256').update(clientIp).digest('hex')
-  const result = await redis.set(`rate:booking:${key}`, '1', {
+  const result = await db().set(`rate:booking:${key}`, '1', {
     nx: true,
     ex: BOOKING_RATE_LIMIT_SECONDS,
   })
@@ -306,16 +261,16 @@ export async function claimSubmissionRateLimit(clientIp: string): Promise<boolea
 }
 
 export async function getSubmissions(): Promise<Submission[]> {
-  const raw = await redis.lrange<Submission>(SUBMISSIONS_KEY, 0, -1)
+  const raw = await db().lrange<Submission>(SUBMISSIONS_KEY, 0, -1)
   return raw ?? []
 }
 
 export async function deleteSubmission(id: string): Promise<void> {
   const all = await getSubmissions()
   const next = all.filter((s) => s.id !== id)
-  await redis.del(SUBMISSIONS_KEY)
+  await db().del(SUBMISSIONS_KEY)
   if (next.length > 0) {
-    await redis.lpush(SUBMISSIONS_KEY, ...next)
+    await db().lpush(SUBMISSIONS_KEY, ...next)
   }
 }
 
@@ -325,9 +280,9 @@ export async function updateSubmissionStatus(
 ): Promise<void> {
   const all = await getSubmissions()
   const next = all.map((s) => (s.id === id ? { ...s, status } : s))
-  await redis.del(SUBMISSIONS_KEY)
+  await db().del(SUBMISSIONS_KEY)
   if (next.length > 0) {
-    await redis.lpush(SUBMISSIONS_KEY, ...next)
+    await db().lpush(SUBMISSIONS_KEY, ...next)
   }
 }
 
@@ -340,9 +295,9 @@ export async function checkAdminLoginRateLimit(
   clientIp: string
 ): Promise<{ allowed: boolean; retryAfter: number }> {
   const key = `ratelimit:admin:${createHash('sha256').update(clientIp).digest('hex')}`
-  const ttl = await redis.ttl(key)
-  const count = await redis.incr(key)
-  if (count === 1) await redis.expire(key, ADMIN_LOGIN_WINDOW_SECONDS)
+  const ttl = await db().ttl(key)
+  const count = await db().incr(key)
+  if (count === 1) await db().expire(key, ADMIN_LOGIN_WINDOW_SECONDS)
   if (count > ADMIN_LOGIN_MAX_ATTEMPTS) {
     return { allowed: false, retryAfter: Math.max(ttl, 0) }
   }
@@ -350,7 +305,5 @@ export async function checkAdminLoginRateLimit(
 }
 
 export async function resetAdminLoginRateLimit(clientIp: string): Promise<void> {
-  await redis.del(`ratelimit:admin:${createHash('sha256').update(clientIp).digest('hex')}`)
+  await db().del(`ratelimit:admin:${createHash('sha256').update(clientIp).digest('hex')}`)
 }
-
-export { redis }
