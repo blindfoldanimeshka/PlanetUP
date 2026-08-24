@@ -1,4 +1,5 @@
 import express, { type Request, type Response } from 'express'
+import compression from 'compression'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 import { existsSync } from 'node:fs'
@@ -19,6 +20,18 @@ const PORT = Number(process.env.PORT || 3000)
 const app = express()
 app.use(express.json({ limit: '8mb' }))
 app.use(express.urlencoded({ extended: true, limit: '8mb' }))
+
+// Compress text responses (HTML/JS/CSS/JSON) for weak-device bandwidth savings.
+// `compression` honours Accept-Encoding and skips already-compressed payloads.
+app.use(
+  compression({
+    threshold: 1024,
+    filter: (req, res) => {
+      if (req.headers['x-no-compression']) return false
+      return compression.filter(req, res)
+    },
+  }),
+)
 
 app.get('/api/health', (_req: Request, res: Response) => {
   res.json({ ok: true, ts: Date.now() })
