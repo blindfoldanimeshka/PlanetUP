@@ -2,7 +2,9 @@
  * Seed script — migrates static content.ts into Redis.
  * Run once: npx tsx scripts/seed-redis.ts (or node after build).
  *
- * Safe to re-run: overwrites the cms:content key with current content.ts data.
+ * Non-destructive by default: if the content key already exists it is left
+ * untouched (so a re-run never clobbers live admin edits). Pass `--force` to
+ * overwrite. Always refreshes the lightweight content manifest afterwards.
  */
 
 import { readFileSync } from 'node:fs'
@@ -26,11 +28,23 @@ function loadEnv() {
 loadEnv()
 
 async function main() {
-  const { setContent, addAdminChatId } = await import('../src/lib/storage.ts')
+  const { setContent, addAdminChatId, getContent, refreshContentManifest } = await import(
+    '../src/lib/storage.ts'
+  )
   const { siteContent } = await import('../src/data/content.ts')
 
-  await setContent(siteContent)
-  console.log('✅ Content seeded to Redis')
+  const force = process.argv.includes('--force')
+  const existing = await getContent()
+  if (existing && !force) {
+    console.log('⚠️  Content already exists in Redis — skipped (use --force to overwrite).')
+  } else {
+    await setContent(siteContent)
+    console.log(`✅ Content ${existing && force ? 're-' : ''}seeded to Redis`)
+  }
+
+  // Keep the lightweight manifest in sync regardless of whether we wrote content.
+  await refreshContentManifest()
+  console.log('✅ Content manifest refreshed')
 
   const adminChat = Number(process.env.TELEGRAM_CHAT_ID)
   if (adminChat) {

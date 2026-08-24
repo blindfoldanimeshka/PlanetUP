@@ -7,12 +7,16 @@ const { mocks } = vi.hoisted(() => ({
   mocks: {
     getContent: vi.fn(),
     setContent: vi.fn(),
+    getContentManifest: vi.fn(),
+    refreshContentManifest: vi.fn(),
   },
 }))
 
 vi.mock('../src/lib/storage.js', () => ({
   getContent: mocks.getContent,
   setContent: mocks.setContent,
+  getContentManifest: mocks.getContentManifest,
+  refreshContentManifest: mocks.refreshContentManifest,
   checkAdminLoginRateLimit: vi.fn(async () => ({ allowed: true, retryAfter: 0 })),
   resetAdminLoginRateLimit: vi.fn(async () => {}),
 }))
@@ -100,6 +104,17 @@ describe('content API', () => {
 
     expect(res.status).toHaveBeenCalledWith(404)
     expect(res.json).toHaveBeenCalledWith({ error: 'Content not found' })
+  })
+
+  it('GET ?view=manifest returns the manifest with a longer cache', async () => {
+    const manifest = { gallery: [], generatedAt: '2026-01-01T00:00:00.000Z' }
+    mocks.getContentManifest.mockResolvedValue(manifest as any)
+    const res = mockRes()
+    await handler({ method: 'GET', query: { view: 'manifest' } } as any, res as any)
+
+    expect(res.status).toHaveBeenCalledWith(200)
+    expect(res.json).toHaveBeenCalledWith(manifest)
+    expect(res.setHeader).toHaveBeenCalledWith('Cache-Control', 's-maxage=60, stale-while-revalidate')
   })
 
   it('PUT with a valid session and CSRF token saves content and returns 200', async () => {

@@ -1,6 +1,7 @@
 import { Redis } from '@upstash/redis'
 import { createHash } from 'node:crypto'
 import type { CmsData, GalleryItem, Group, Subscription, Trainer, LifePost, Testimonial } from '../types/cms.js'
+import { buildContentManifest, type ContentManifest } from './contentManifest.js'
 
 
 let _redis: Redis | null = null
@@ -55,6 +56,29 @@ export async function getContent(): Promise<CmsData | null> {
 
 export async function setContent(data: CmsData): Promise<void> {
   await db().set(KEYS.content, data)
+}
+
+/* ---------- Content manifest (lightweight, network-first payload) ---------- */
+
+const MANIFEST_KEY = `${CMS_KEY_PREFIX}:manifest`
+
+export async function getContentManifest(): Promise<ContentManifest | null> {
+  return await db().get<ContentManifest>(MANIFEST_KEY)
+}
+
+export async function setContentManifest(manifest: ContentManifest): Promise<void> {
+  await db().set(MANIFEST_KEY, manifest)
+}
+
+/**
+ * Rebuild the compact manifest from the current full content and persist it.
+ * Call after any write that changes photo URLs (seed, thumb migration, bot edits)
+ * so `/api/content?view=manifest` stays in sync. No-op if content is absent.
+ */
+export async function refreshContentManifest(): Promise<void> {
+  const content = await getContent()
+  if (!content) return
+  await setContentManifest(buildContentManifest(content))
 }
 
 // Section helpers — read section, mutate, write back

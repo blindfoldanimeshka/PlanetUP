@@ -50,7 +50,7 @@ async function main() {
     )
     process.exit(1)
   }
-  const { getContent, setContent } = await import('../src/lib/storage.ts')
+  const { getContent, setContent, refreshContentManifest } = await import('../src/lib/storage.ts')
   const { collectMissingThumbs, applyThumbAt } = await import('./migrate-thumbs-core.ts')
   const { THUMB_MAX_EDGE_PX } = await import('../src/lib/imageVariants.ts')
 
@@ -99,6 +99,7 @@ async function main() {
   }
 
   await setContent(cms)
+  await refreshContentManifest()
   console.log(`Готово: ${done} миниатюр создано, ${failed} ошибок. Контент сохранён в Redis.`)
   if (failed > 0) process.exitCode = 2
 }

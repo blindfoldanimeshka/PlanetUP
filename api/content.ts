@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { getContent, setContent } from '../src/lib/storage.js'
+import { getContent, setContent, getContentManifest, refreshContentManifest } from '../src/lib/storage.js'
+import { buildContentManifest } from '../src/lib/contentManifest.js'
 import { hasValidAdminSession } from '../src/lib/adminAuth.js'
 import { cmsDataSchema, MAX_BODY_SIZE } from '../src/lib/cmsSchema.js'
 
@@ -14,6 +15,17 @@ import { cmsDataSchema, MAX_BODY_SIZE } from '../src/lib/cmsSchema.js'
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     if (req.method === 'GET') {
+      if (req.query?.view === 'manifest') {
+        // Lightweight payload (thumbnail URLs + text only) for weak devices / first paint.
+        const cached = await getContentManifest()
+        const manifest = cached ?? (await getContent().then((c) => (c ? buildContentManifest(c) : null)))
+        if (!manifest) {
+          return res.status(404).json({ error: 'Content not found' })
+        }
+        res.setHeader('Cache-Control', 's-maxage=60, stale-while-revalidate')
+        return res.status(200).json(manifest)
+      }
+
       const content = await getContent()
       if (!content) {
         return res.status(404).json({ error: 'Content not found' })
@@ -38,6 +50,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       await setContent(parsed.data)
+      await refreshContentManifest()
       return res.status(200).json({ ok: true })
     }
 
