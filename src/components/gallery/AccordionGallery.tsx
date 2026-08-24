@@ -1,9 +1,12 @@
 import { useState, useRef, useCallback, type ReactNode } from 'react'
 import { motion, useMotionValue, useSpring, useTransform } from 'framer-motion'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
+import { buildSrcSet } from '@/lib/imageVariants'
 
 interface AccordionItem {
   image: string
+  /** Optional smaller variant for responsive srcset (e.g. a 640px WebP thumb). */
+  thumb?: string
   label: string
   link?: string
 }
@@ -110,6 +113,7 @@ export function AccordionGallery({
           key={index}
           item={item}
           index={index}
+          thumb={item.thumb}
           isActive={isActive(index)}
           onEnter={() => handleEnter(index)}
           onClick={() => handleClick(index, item.link)}
@@ -134,6 +138,7 @@ export function AccordionGallery({
 interface AccordionPanelProps {
   item: AccordionItem
   index: number
+  thumb?: string
   isActive: boolean
   onEnter: () => void
   onClick: () => void
@@ -154,6 +159,7 @@ interface AccordionPanelProps {
 function AccordionPanel({
   item,
   index,
+  thumb,
   isActive,
   onEnter,
   onClick,
@@ -236,6 +242,8 @@ function AccordionPanel({
       >
         <img
           src={item.image}
+          srcSet={buildSrcSet(item.image, thumb)}
+          sizes="(max-width: 768px) 100vw, 25vw"
           alt={item.label}
           className="h-full w-full object-cover"
           style={{
@@ -243,6 +251,8 @@ function AccordionPanel({
             transition: `filter ${duration}s ease`,
           }}
           loading="lazy"
+          decoding="async"
+          fetchPriority={isActive ? 'high' : 'low'}
         />
       </motion.div>
 

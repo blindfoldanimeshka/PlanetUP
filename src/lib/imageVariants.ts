@@ -56,3 +56,20 @@ export function alignAlbumThumbs(urls: string[], thumbs: unknown): string[] {
     return typeof t === 'string' && t.trim() !== '' ? t : ''
   })
 }
+
+/**
+ * Responsive `srcset` for a single photo that has a thumbnail variant.
+ * Lets the browser pick the 640px WebP thumb on small/mobile screens and the
+ * 1600px full variant on large/retina screens — fewer bytes on weak devices.
+ * Returns `undefined` when neither URL is available (caller falls back to `src`).
+ */
+export function buildSrcSet(original?: string, thumb?: string): string | undefined {
+  const parts: string[] = []
+  if (thumb && thumb.trim() !== '') parts.push(`${thumb.trim()} 640w`)
+  if (original && original.trim() !== '') parts.push(`${original.trim()} 1600w`)
+  return parts.length > 0 ? parts.join(', ') : undefined
+}
+
+/** Reasonable default `sizes` for grid/column photo surfaces (2→3→4 columns). */
+export const DEFAULT_GRID_SIZES =
+  '(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw'

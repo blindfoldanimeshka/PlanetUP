@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react'
-import { pickImgSrc } from '@/lib/imageVariants'
+import { pickImgSrc, buildSrcSet, DEFAULT_GRID_SIZES } from '@/lib/imageVariants'
 import { motion, AnimatePresence } from 'framer-motion'
 
 import type { CmsData, Trainer } from '@/types/cms'
@@ -45,6 +45,8 @@ function CompactCard({
       <div className="relative aspect-[3/4] overflow-hidden">
         <img
           src={pickImgSrc(trainer.photoUrl, trainer.photoThumbUrl)}
+          srcSet={buildSrcSet(trainer.photoUrl, trainer.photoThumbUrl)}
+          sizes={DEFAULT_GRID_SIZES}
           alt={trainer.name}
           className="h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.04]"
           loading="lazy"

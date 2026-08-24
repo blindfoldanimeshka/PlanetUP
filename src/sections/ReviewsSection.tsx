@@ -1,6 +1,6 @@
 import type { CmsData } from '@/types/cms'
 import type { SectionVariant } from '@/components/ui/Section'
-import { pickImgSrc } from '@/lib/imageVariants'
+import { pickImgSrc, buildSrcSet } from '@/lib/imageVariants'
 import { Section } from '@/components/ui/Section'
 import { Card } from '@/components/ui/Card'
 import { SectionHeading } from '@/components/scrollytelling/SectionHeading'
@@ -18,6 +18,8 @@ export function ReviewsSection({ cms, variant }: { cms: CmsData; variant?: Secti
               {t.photoUrl && (
                 <img
                   src={pickImgSrc(t.photoUrl, t.photoThumbUrl)}
+                  srcSet={buildSrcSet(t.photoUrl, t.photoThumbUrl)}
+                  sizes="(max-width: 640px) 20vw, 3rem"
                   alt={t.name}
                   className="h-12 w-12 rounded-full object-cover"
                   loading="lazy"

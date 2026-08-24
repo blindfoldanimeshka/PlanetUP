@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
-import { pickImgSrc } from '@/lib/imageVariants'
+import { pickImgSrc, buildSrcSet, DEFAULT_GRID_SIZES } from '@/lib/imageVariants'
 import type { Group } from '@/types/cms'
 
 function openBookingModal() {
@@ -13,6 +13,8 @@ export function GroupCard({ group, ctaLabel = 'Записаться' }: { group:
       <div className="overflow-hidden">
         <img
           src={pickImgSrc(group.photoUrl, group.photoThumbUrl)}
+          srcSet={buildSrcSet(group.photoUrl, group.photoThumbUrl)}
+          sizes={DEFAULT_GRID_SIZES}
           alt={group.name}
           className="h-48 w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
           loading="lazy"

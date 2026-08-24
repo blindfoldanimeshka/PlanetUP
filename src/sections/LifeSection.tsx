@@ -4,7 +4,7 @@ import 'yet-another-react-lightbox/styles.css'
 const Lightbox = lazy(() => import('yet-another-react-lightbox'))
 import type { CmsData, LifePost } from '@/types/cms'
 import type { SectionVariant } from '@/components/ui/Section'
-import { alignAlbumThumbs, pickImgSrc } from '@/lib/imageVariants'
+import { alignAlbumThumbs, pickImgSrc, buildSrcSet, DEFAULT_GRID_SIZES } from '@/lib/imageVariants'
 import { Section } from '@/components/ui/Section'
 import { Card } from '@/components/ui/Card'
 import { SectionHeading } from '@/components/scrollytelling/SectionHeading'
@@ -46,6 +46,8 @@ function LifePostCard({ post }: { post: LifePost }) {
         >
           <img
             src={pickImgSrc(post.coverPhotoUrl, post.coverThumbUrl)}
+            srcSet={buildSrcSet(post.coverPhotoUrl, post.coverThumbUrl)}
+            sizes={DEFAULT_GRID_SIZES}
             alt={post.title}
             className="h-52 w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
             loading="lazy"
@@ -92,6 +94,8 @@ function LifePostCard({ post }: { post: LifePost }) {
                 >
                   <img
                     src={pickImgSrc(url, albumThumbs[i])}
+                    srcSet={buildSrcSet(url, albumThumbs[i])}
+                    sizes="(max-width: 640px) 33vw, 6rem"
                     alt={`Фото из альбома «${post.title}»`}
                     className="h-24 w-full object-cover transition-transform duration-500 hover:scale-[1.05]"
                     loading="lazy"
