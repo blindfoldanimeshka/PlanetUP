@@ -3,6 +3,7 @@ import type { DayOfWeek, ScheduleItem } from '@/types/cms'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { ImageDropzone, ImageListDropzone } from '@/components/admin/PhotoDropzones'
+import { alignAlbumThumbs, pickImgSrc } from '@/lib/imageVariants'
 
 /**
  * Generic CRUD editor machinery for the admin panel: field definitions for
@@ -45,6 +46,11 @@ export interface FieldDef {
   optionLabels?: Record<string, string>
   required?: boolean
   placeholder?: string
+  /**
+   * Sibling item key receiving the uploaded thumbnail variant
+   * (image/imagelist kinds). Keep in sync with src/types/cms.ts.
+   */
+  thumbKey?: string
 }
 
 export type ArraySectionKey =
@@ -82,7 +88,7 @@ export const SECTIONS: SectionDef[] = [
       { key: 'name', label: 'Имя', kind: 'text', required: true },
       { key: 'specialization', label: 'Роль / специализация', kind: 'text', required: true },
       { key: 'bio', label: 'Описание', kind: 'textarea' },
-      { key: 'photoUrl', label: 'Фото', kind: 'image', required: true },
+      { key: 'photoUrl', label: 'Фото', kind: 'image', required: true, thumbKey: 'photoThumbUrl' },
       { key: 'social', label: 'Ссылка на соцсеть', kind: 'url', placeholder: 'https://vk.com/...' },
       { key: 'hidden', label: 'Скрыть тренера с сайта', kind: 'boolean' },
     ],
@@ -116,7 +122,7 @@ export const SECTIONS: SectionDef[] = [
       { key: 'category', label: 'Категория', kind: 'select', options: ['adults', 'kids'], optionLabels: { adults: 'Взрослые', kids: 'Дети' }, required: true },
       { key: 'level', label: 'Уровень', kind: 'text', required: true },
       { key: 'description', label: 'Описание', kind: 'textarea', required: true },
-      { key: 'photoUrl', label: 'Фото', kind: 'image', required: true },
+      { key: 'photoUrl', label: 'Фото', kind: 'image', required: true, thumbKey: 'photoThumbUrl' },
       { key: 'schedule', label: 'Расписание', kind: 'schedule' },
     ],
   },
@@ -137,7 +143,7 @@ export const SECTIONS: SectionDef[] = [
     fields: [
       { key: 'name', label: 'Имя', kind: 'text', required: true },
       { key: 'text', label: 'Текст отзыва', kind: 'textarea', required: true },
-      { key: 'photoUrl', label: 'Фото', kind: 'image' },
+      { key: 'photoUrl', label: 'Фото', kind: 'image', thumbKey: 'photoThumbUrl' },
     ],
   },
   {
@@ -155,8 +161,8 @@ export const SECTIONS: SectionDef[] = [
       { key: 'title', label: 'Заголовок', kind: 'text', required: true },
       { key: 'text', label: 'Текст', kind: 'textarea', required: true },
       { key: 'date', label: 'Дата', kind: 'text', required: true, placeholder: 'ГГГГ-ММ-ДД, напр. 2026-07-04' },
-      { key: 'coverPhotoUrl', label: 'Обложка', kind: 'image', required: true },
-      { key: 'albumPhotoUrls', label: 'Фотографии альбома', kind: 'imagelist' },
+      { key: 'coverPhotoUrl', label: 'Обложка', kind: 'image', required: true, thumbKey: 'coverThumbUrl' },
+      { key: 'albumPhotoUrls', label: 'Фотографии альбома', kind: 'imagelist', thumbKey: 'albumThumbUrls' },
     ],
   },
   {
@@ -164,7 +170,7 @@ export const SECTIONS: SectionDef[] = [
     title: 'Галерея',
     blank: () => ({ id: `new-${Date.now()}`, photoUrl: '', category: 'adults', sortOrder: 0 }),
     fields: [
-      { key: 'photoUrl', label: 'Фото', kind: 'image', required: true },
+      { key: 'photoUrl', label: 'Фото', kind: 'image', required: true, thumbKey: 'photoThumbUrl' },
       { key: 'category', label: 'Категория', kind: 'select', options: ['adults', 'kids', 'competitions'], optionLabels: { adults: 'Взрослые', kids: 'Дети', competitions: 'Соревнования' }, required: true },
       { key: 'sortOrder', label: 'Порядок показа', kind: 'number', required: true },
     ],
@@ -269,13 +275,17 @@ function ScheduleEditor({
 function FieldEditor({
   field,
   value,
+  thumbValue,
   error,
   onChange,
 }: {
   field: FieldDef
   value: unknown
+  /** Current sibling thumbnail value (only for image/imagelist with thumbKey). */
+  thumbValue?: unknown
   error?: string
-  onChange: (v: unknown) => void
+  /** Emits the item patch: primary key always, sibling thumb key when defined. */
+  onChange: (patch: Record<string, unknown>) => void
 }) {
   const labelCls = 'block text-sm font-medium text-min-muted'
   const inputCls = `mt-1 w-full rounded-md border bg-min-surface p-2 text-min-text ${
@@ -287,7 +297,10 @@ function FieldEditor({
       <div>
         <label className={labelCls}>{field.label}</label>
         <div className="mt-1">
-          <ScheduleEditor value={(value as ScheduleItem[]) ?? []} onChange={onChange} />
+          <ScheduleEditor
+            value={(value as ScheduleItem[]) ?? []}
+            onChange={(v) => onChange({ [field.key]: v })}
+          />
         </div>
         {error && <p className="mt-1 text-xs text-min-error">{error}</p>}
       </div>
@@ -298,7 +311,13 @@ function FieldEditor({
     return (
       <ImageDropzone
         value={String(value ?? '')}
-        onChange={onChange}
+        thumbValue={field.thumbKey ? String(thumbValue ?? '') : undefined}
+        onChange={(url, thumbUrl) =>
+          onChange({
+            [field.key]: url,
+            ...(field.thumbKey ? { [field.thumbKey]: thumbUrl } : {}),
+          })
+        }
         required={field.required}
         label={field.label}
         error={error}
@@ -307,10 +326,17 @@ function FieldEditor({
   }
 
   if (field.kind === 'imagelist') {
+    const urls = (value as string[]) ?? []
     return (
       <ImageListDropzone
-        value={(value as string[]) ?? []}
-        onChange={onChange}
+        value={urls}
+        thumbValues={field.thumbKey ? alignAlbumThumbs(urls, thumbValue) : undefined}
+        onChange={(nextUrls, nextThumbs) =>
+          onChange({
+            [field.key]: nextUrls,
+            ...(field.thumbKey ? { [field.thumbKey]: nextThumbs } : {}),
+          })
+        }
         label={field.label}
         error={error}
       />
@@ -326,7 +352,7 @@ function FieldEditor({
           rows={3}
           value={String(value ?? '')}
           placeholder={field.placeholder}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => onChange({ [field.key]: e.target.value })}
         />
         {error && <p className="mt-1 text-xs text-min-error">{error}</p>}
       </div>
@@ -340,7 +366,7 @@ function FieldEditor({
         <select
           className={`${inputCls} mt-1`}
           value={String(value ?? '')}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => onChange({ [field.key]: e.target.value })}
         >
           {field.options?.map((o) => (
             <option key={o} value={o}>
@@ -361,7 +387,7 @@ function FieldEditor({
             type="checkbox"
             className="h-4 w-4 accent-min-accent"
             checked={value === true}
-            onChange={(e) => onChange(e.target.checked)}
+            onChange={(e) => onChange({ [field.key]: e.target.checked })}
           />
           {field.label}
         </label>
@@ -383,7 +409,12 @@ function FieldEditor({
         className={`${inputCls} mt-1`}
         value={strValue}
         placeholder={field.placeholder}
-        onChange={(e) => onChange(field.kind === 'number' ? Number(e.target.value) : e.target.value)}
+        onChange={(e) =>
+          onChange({
+            [field.key]:
+              field.kind === 'number' ? Number(e.target.value) : e.target.value,
+          })
+        }
       />
       {error && <p className="mt-1 text-xs text-min-error">{error}</p>}
     </div>
@@ -438,13 +469,19 @@ function CrudItem({
   const listField = def.fields.find((f) => f.kind === 'imagelist')
   let thumb = ''
   if (imgField && typeof item[imgField.key] === 'string' && (item[imgField.key] as string).trim() !== '') {
-    thumb = item[imgField.key] as string
+    // Prefer the stored thumbnail variant; legacy items fall back to the original.
+    thumb = pickImgSrc(
+      item[imgField.key] as string,
+      imgField.thumbKey ? (item[imgField.thumbKey] as string | undefined) : undefined,
+    )
   } else if (
     listField &&
     Array.isArray(item[listField.key]) &&
     (item[listField.key] as string[]).length > 0
   ) {
-    thumb = (item[listField.key] as string[])[0]
+    const urls = item[listField.key] as string[]
+    const thumbs = alignAlbumThumbs(urls, listField.thumbKey ? item[listField.thumbKey] : undefined)
+    thumb = pickImgSrc(urls[0], thumbs[0])
   }
 
   return (
@@ -459,7 +496,12 @@ function CrudItem({
           className="flex min-w-0 flex-1 items-center gap-3 text-left"
         >
           {thumb ? (
-            <img src={thumb} alt="" className="h-11 w-11 shrink-0 rounded-md object-cover" />
+            <img
+              src={thumb}
+              alt=""
+              className="h-11 w-11 shrink-0 rounded-md object-cover"
+              decoding="async"
+            />
           ) : (
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-white/5 text-xs text-min-muted">
               #{index + 1}
@@ -493,15 +535,16 @@ function CrudItem({
       {open && (
         <div className="border-t border-min-border p-4">
           <div className="grid gap-3 sm:grid-cols-2">
-            {def.fields.map((f) => (
-              <FieldEditor
-                key={f.key}
-                field={f}
-                value={item[f.key]}
-                error={errorMap[f.key]}
-                onChange={(v) => onUpdate({ [f.key]: v })}
-              />
-            ))}
+          {def.fields.map((f) => (
+            <FieldEditor
+              key={f.key}
+              field={f}
+              value={item[f.key]}
+              thumbValue={f.thumbKey ? item[f.thumbKey] : undefined}
+              error={errorMap[f.key]}
+              onChange={(patch) => onUpdate(patch)}
+            />
+          ))}
           </div>
         </div>
       )}

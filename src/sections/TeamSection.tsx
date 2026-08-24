@@ -1,4 +1,5 @@
 import { useState, useCallback } from 'react'
+import { pickImgSrc } from '@/lib/imageVariants'
 import { motion, AnimatePresence } from 'framer-motion'
 
 import type { CmsData, Trainer } from '@/types/cms'
@@ -43,10 +44,11 @@ function CompactCard({
       {/* Photo — 3:4 portrait aspect ratio */}
       <div className="relative aspect-[3/4] overflow-hidden">
         <img
-          src={trainer.photoUrl}
+          src={pickImgSrc(trainer.photoUrl, trainer.photoThumbUrl)}
           alt={trainer.name}
           className="h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.04]"
           loading="lazy"
+          decoding="async"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent" />
 
@@ -84,12 +86,14 @@ function ExpandedCard({
       exit={{ opacity: 0, scale: 0.95 }}
       transition={{ type: 'spring', stiffness: 300, damping: 30 }}
     >
-      {/* Photo — 3:4 portrait, left side on desktop */}
+      {/* Photo — 3:4 portrait, left side on desktop. Full variant ON PURPOSE:
+          this is the detail view where quality matters most. */}
       <div className="relative aspect-[3/4] w-full shrink-0 overflow-hidden sm:w-2/5">
         <img
           src={trainer.photoUrl}
           alt={trainer.name}
           className="h-full w-full object-cover object-top"
+          decoding="async"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent" />
 

@@ -4,6 +4,7 @@ import 'yet-another-react-lightbox/styles.css'
 const Lightbox = lazy(() => import('yet-another-react-lightbox'))
 import type { CmsData, LifePost } from '@/types/cms'
 import type { SectionVariant } from '@/components/ui/Section'
+import { alignAlbumThumbs, pickImgSrc } from '@/lib/imageVariants'
 import { Section } from '@/components/ui/Section'
 import { Card } from '@/components/ui/Card'
 import { SectionHeading } from '@/components/scrollytelling/SectionHeading'
@@ -14,6 +15,7 @@ function LifePostCard({ post }: { post: LifePost }) {
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
   const hasAlbum = post.albumPhotoUrls.length > 0
   const slides = post.albumPhotoUrls.map((url) => ({ src: url }))
+  const albumThumbs = alignAlbumThumbs(post.albumPhotoUrls, post.albumThumbUrls)
 
   const toggle = useCallback(() => setExpanded((v) => !v), [])
 
@@ -43,10 +45,11 @@ function LifePostCard({ post }: { post: LifePost }) {
           className="group block w-full cursor-pointer text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-min-accent"
         >
           <img
-            src={post.coverPhotoUrl}
+            src={pickImgSrc(post.coverPhotoUrl, post.coverThumbUrl)}
             alt={post.title}
             className="h-52 w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
             loading="lazy"
+            decoding="async"
           />
           <div className="flex flex-1 flex-col gap-3 p-5">
             <div>
@@ -88,10 +91,11 @@ function LifePostCard({ post }: { post: LifePost }) {
                   aria-label={`Открыть фото ${i + 1}: ${post.title}`}
                 >
                   <img
-                    src={url}
+                    src={pickImgSrc(url, albumThumbs[i])}
                     alt={`Фото из альбома «${post.title}»`}
                     className="h-24 w-full object-cover transition-transform duration-500 hover:scale-[1.05]"
                     loading="lazy"
+                    decoding="async"
                   />
                 </button>
               ))}

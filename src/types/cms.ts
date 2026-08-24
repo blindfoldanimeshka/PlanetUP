@@ -16,6 +16,8 @@ export interface Trainer {
   specialization: string
   bio: string
   photoUrl: string
+  /** Small preview variant of `photoUrl` (long edge ~640px); absent on legacy items. */
+  photoThumbUrl?: string
   social?: string
   /** When true the trainer is kept out of the public team section. */
   hidden?: boolean
@@ -38,6 +40,8 @@ export interface Group {
   schedule: ScheduleItem[]
   description: string
   photoUrl: string
+  /** Small preview variant of `photoUrl`; absent on legacy items. */
+  photoThumbUrl?: string
 }
 
 export interface FaqItem {
@@ -52,6 +56,8 @@ export interface Testimonial {
   name: string
   text: string
   photoUrl?: string
+  /** Small preview variant of `photoUrl`; absent on legacy items. */
+  photoThumbUrl?: string
 }
 
 export interface LifePost {
@@ -61,11 +67,20 @@ export interface LifePost {
   date: string // ISO date
   coverPhotoUrl: string
   albumPhotoUrls: string[]
+  /** Small preview variant of `coverPhotoUrl`; absent on legacy items. */
+  coverThumbUrl?: string
+  /**
+   * Preview variants aligned by index with `albumPhotoUrls`
+   * ('' when a slot has no thumb yet).
+   */
+  albumThumbUrls?: string[]
 }
 
 export interface GalleryItem {
   id: string
   photoUrl: string
+  /** Small preview variant of `photoUrl`; absent on legacy items. */
+  photoThumbUrl?: string
   category: GalleryCategory
   sortOrder: number
 }

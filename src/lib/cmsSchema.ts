@@ -27,6 +27,7 @@ const trainerSchema = z
     specialization: z.string(),
     bio: z.string(),
     photoUrl: z.string(),
+    photoThumbUrl: z.string().optional(),
     social: z.string().optional(),
     hidden: z.boolean().optional(),
   })
@@ -52,6 +53,7 @@ const groupSchema = z
     schedule: z.array(scheduleItemSchema),
     description: z.string(),
     photoUrl: z.string(),
+    photoThumbUrl: z.string().optional(),
   })
   .strict()
 
@@ -70,6 +72,7 @@ const testimonialSchema = z
     name: z.string(),
     text: z.string(),
     photoUrl: z.string().optional(),
+    photoThumbUrl: z.string().optional(),
   })
   .strict()
 
@@ -81,6 +84,8 @@ const lifePostSchema = z
     date: z.string(),
     coverPhotoUrl: z.string(),
     albumPhotoUrls: z.array(z.string()),
+    coverThumbUrl: z.string().optional(),
+    albumThumbUrls: z.array(z.string()).optional(),
   })
   .strict()
 
@@ -88,6 +93,7 @@ const galleryItemSchema = z
   .object({
     id: z.string(),
     photoUrl: z.string(),
+    photoThumbUrl: z.string().optional(),
     category: galleryCategorySchema,
     sortOrder: z.number(),
   })

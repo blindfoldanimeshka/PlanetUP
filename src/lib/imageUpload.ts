@@ -1,7 +1,15 @@
-import { compressImageToWebp } from './imageCompress.js'
+import { compressPhotoVariants } from './imageCompress.js'
 
 /** Shared with src/pages/Admin.tsx — keep in sync if renamed. */
 export const ADMIN_CSRF_STORAGE_KEY = 'planetup_admin_csrf'
+
+/** Result of one admin photo upload: both stored variants. */
+export interface UploadedPhoto {
+  /** Full-size variant URL (lightbox / detail views). */
+  url: string
+  /** Thumbnail variant URL ('' when the server did not store one). */
+  thumbUrl: string
+}
 
 function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -17,14 +25,14 @@ function blobToBase64(blob: Blob): Promise<string> {
 }
 
 /**
- * Compress + upload one admin photo.
+ * Compress + upload one admin photo as TWO variants (full + thumbnail).
  *
- * The image is downscaled/re-encoded in the browser first, then POSTed as
+ * Both are downscaled/re-encoded in the browser (one decode), then POSTed as
  * base64 JSON to /api/upload (same-origin, session cookie + CSRF header),
- * which stores it in Vercel Blob server-side and returns the public URL.
+ * which stores them in Vercel Blob server-side and returns public URLs.
  */
-export async function uploadAdminImage(file: File): Promise<string> {
-  const compressed = await compressImageToWebp(file)
+export async function uploadAdminImage(file: File): Promise<UploadedPhoto> {
+  const { full, thumb } = await compressPhotoVariants(file)
   const csrfToken =
     typeof sessionStorage === 'undefined'
       ? ''
@@ -39,8 +47,11 @@ export async function uploadAdminImage(file: File): Promise<string> {
         'x-csrf-token': csrfToken,
       },
       body: JSON.stringify({
-        data: await blobToBase64(compressed),
-        type: compressed.type || 'image/webp',
+        data: await blobToBase64(full),
+        type: full.type || 'image/webp',
+        ...(thumb !== full
+          ? { data2: await blobToBase64(thumb), type2: thumb.type || 'image/webp' }
+          : {}),
       }),
     })
   } catch {
@@ -55,9 +66,9 @@ export async function uploadAdminImage(file: File): Promise<string> {
     throw new Error(body.error ?? `Не удалось загрузить фото (${res.status})`)
   }
 
-  const data = (await res.json()) as { url?: string }
+  const data = (await res.json()) as { url?: string; thumbUrl?: string }
   if (!data.url) {
     throw new Error('Сервер не вернул адрес фотографии')
   }
-  return data.url
+  return { url: data.url, thumbUrl: data.thumbUrl ?? '' }
 }

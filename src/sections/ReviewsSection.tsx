@@ -1,5 +1,6 @@
 import type { CmsData } from '@/types/cms'
 import type { SectionVariant } from '@/components/ui/Section'
+import { pickImgSrc } from '@/lib/imageVariants'
 import { Section } from '@/components/ui/Section'
 import { Card } from '@/components/ui/Card'
 import { SectionHeading } from '@/components/scrollytelling/SectionHeading'
@@ -16,10 +17,11 @@ export function ReviewsSection({ cms, variant }: { cms: CmsData; variant?: Secti
             <Card className="flex flex-col gap-4 bg-white/15 border-white/30 shadow-lg shadow-black/20 transition-all duration-300 hover:bg-white/20 hover:border-white/40 hover:shadow-[0_8px_32px_rgba(168,85,247,0.1)]">
               {t.photoUrl && (
                 <img
-                  src={t.photoUrl}
+                  src={pickImgSrc(t.photoUrl, t.photoThumbUrl)}
                   alt={t.name}
                   className="h-12 w-12 rounded-full object-cover"
                   loading="lazy"
+                  decoding="async"
                 />
               )}
               <blockquote className="flex-1 text-sm leading-relaxed text-min-text/90 italic">

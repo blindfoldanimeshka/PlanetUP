@@ -164,4 +164,95 @@ describe('upload API', () => {
     expect(res.status).toHaveBeenCalledWith(502)
     expect(res.json).toHaveBeenCalledWith({ error: 'Не удалось сохранить файл' })
   })
+
+  it('stores a thumbnail alongside the full photo and returns both URLs', async () => {
+    mocks.put.mockImplementation(async (pathname: string) => ({
+      url: `https://store.public.blob.vercel-storage.com/${pathname}`,
+      pathname,
+    }))
+    const headers = await adminHeaders({ 'content-type': 'application/json' })
+    const res = mockRes()
+    await handler(
+      {
+        method: 'POST',
+        headers,
+        body: {
+          data: Buffer.from('webp-bytes').toString('base64'),
+          type: 'image/webp',
+          data2: Buffer.from('webp-thumb-bytes').toString('base64'),
+          type2: 'image/webp',
+        },
+      } as any,
+      res as any,
+    )
+
+    expect(res.status).toHaveBeenCalledWith(200)
+    expect(mocks.put).toHaveBeenCalledTimes(2)
+    const [thumbPath, , thumbOpts] = mocks.put.mock.calls[1]
+    expect(String(thumbPath)).toMatch(/^cms\/[\w.-]+-thumb\.webp$/)
+    expect(thumbOpts).toEqual(expect.objectContaining({ access: 'public', contentType: 'image/webp' }))
+    const payload = res.json.mock.calls[0][0] as Record<string, string>
+    expect(payload.url).toContain('/cms/')
+    expect(payload.thumbUrl).toContain('-thumb.webp')
+    expect(payload.url).not.toBe(payload.thumbUrl)
+  })
+
+  it('rejects a mismatched thumbnail pair (type2 without data2) with 400', async () => {
+    const headers = await adminHeaders({ 'content-type': 'application/json' })
+    const res = mockRes()
+    await handler(
+      {
+        method: 'POST',
+        headers,
+        body: { data: Buffer.from('png').toString('base64'), type: 'image/png', type2: 'image/webp' },
+      } as any,
+      res as any,
+    )
+
+    expect(res.status).toHaveBeenCalledWith(400)
+    expect(mocks.put).not.toHaveBeenCalled()
+  })
+
+  it('rejects an unsupported thumbnail mime type with 415', async () => {
+    const headers = await adminHeaders({ 'content-type': 'application/json' })
+    const res = mockRes()
+    await handler(
+      {
+        method: 'POST',
+        headers,
+        body: {
+          data: Buffer.from('png').toString('base64'),
+          type: 'image/png',
+          data2: Buffer.from('gif').toString('base64'),
+          type2: 'image/gif',
+        },
+      } as any,
+      res as any,
+    )
+
+    expect(res.status).toHaveBeenCalledWith(415)
+    expect(mocks.put).not.toHaveBeenCalled()
+  })
+
+  it('rejects an oversized thumbnail body with 413', async () => {
+    const headers = await adminHeaders({ 'content-type': 'application/json' })
+    const bigBase64 = 'A'.repeat(6 * 1024 * 1024)
+    const res = mockRes()
+    await handler(
+      {
+        method: 'POST',
+        headers,
+        body: {
+          data: Buffer.from('png').toString('base64'),
+          type: 'image/png',
+          data2: bigBase64,
+          type2: 'image/webp',
+        },
+      } as any,
+      res as any,
+    )
+
+    expect(res.status).toHaveBeenCalledWith(413)
+    expect(mocks.put).not.toHaveBeenCalled()
+  })
 })

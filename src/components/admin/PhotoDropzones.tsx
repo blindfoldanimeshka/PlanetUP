@@ -1,6 +1,7 @@
 import { useRef, useState, type DragEvent } from 'react'
 import { Button } from '@/components/ui/Button'
 import { uploadAdminImage } from '@/lib/imageUpload'
+import { alignAlbumThumbs, pickImgSrc } from '@/lib/imageVariants'
 import { useAdminToasts } from '@/components/admin/toastContext'
 
 /**
@@ -15,13 +16,16 @@ import { useAdminToasts } from '@/components/admin/toastContext'
 
 export function ImageDropzone({
   value,
+  thumbValue,
   onChange,
   required,
   label,
   error,
 }: {
   value: string
-  onChange: (v: string) => void
+  /** Stored thumbnail variant URL ('' on legacy items) — rendered instead of the full photo. */
+  thumbValue?: string
+  onChange: (url: string, thumbUrl: string) => void
   required?: boolean
   label: string
   error?: string
@@ -38,7 +42,8 @@ export function ImageDropzone({
     setLocalError('')
     setBusy(true)
     try {
-      onChange(await uploadAdminImage(file))
+      const uploaded = await uploadAdminImage(file)
+      onChange(uploaded.url, uploaded.thumbUrl)
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Не удалось загрузить файл'
       setLocalError(message)
@@ -65,14 +70,16 @@ export function ImageDropzone({
 
       {hasImage ? (
         <div className="mt-1 w-fit overflow-hidden rounded-xl border border-min-border">
-          <img src={value} alt={label} className="h-44 w-44 max-w-full bg-min-surface object-cover" />
+          {/* Thumb variant when present — decoding a ~640px WebP instead of a
+              1600px one keeps weak hardware responsive (production report). */}
+          <img src={pickImgSrc(value, thumbValue)} alt={label} className="h-44 w-44 max-w-full bg-min-surface object-cover" />
           {/* Always-visible action bar: touch devices have no hover, so hidden-until-hover
               controls read as "the photo cannot be changed". */}
           <div className="flex items-center justify-center gap-2 border-t border-min-border bg-black/45 p-1.5">
             <Button variant="secondary" size="sm" onClick={() => inputRef.current?.click()}>
               Заменить
             </Button>
-            <Button variant="ghost" size="sm" onClick={() => onChange('')}>
+            <Button variant="ghost" size="sm" onClick={() => onChange('', '')}>
               Удалить
             </Button>
           </div>
@@ -131,12 +138,15 @@ export function ImageDropzone({
 
 export function ImageListDropzone({
   value,
+  thumbValues,
   onChange,
   label,
   error,
 }: {
   value: string[]
-  onChange: (v: string[]) => void
+  /** Stored thumbnail variants aligned by index ('' where missing). */
+  thumbValues?: string[]
+  onChange: (urls: string[], thumbs: string[]) => void
   label: string
   error?: string
 }) {
@@ -152,15 +162,20 @@ export function ImageListDropzone({
     setBusy(true)
     try {
       const added: string[] = []
+      const addedThumbs: string[] = []
       let failed = 0
       for (const f of Array.from(files)) {
         try {
-          added.push(await uploadAdminImage(f))
+          const uploaded = await uploadAdminImage(f)
+          added.push(uploaded.url)
+          addedThumbs.push(uploaded.thumbUrl)
         } catch {
           failed++
         }
       }
-      if (added.length > 0) onChange([...value, ...added])
+      if (added.length > 0) {
+        onChange([...value, ...added], alignAlbumThumbs([...value, ...added], [...(thumbValues ?? []), ...addedThumbs]))
+      }
       if (failed > 0) {
         const message =
           added.length > 0
@@ -183,7 +198,11 @@ export function ImageListDropzone({
     void addFiles(e.dataTransfer.files)
   }
 
-  const removeOne = (i: number) => onChange(value.filter((_, idx) => idx !== i))
+  const removeOne = (i: number) =>
+    onChange(
+      value.filter((_, idx) => idx !== i),
+      alignAlbumThumbs(value.filter((_, idx) => idx !== i), thumbValues),
+    )
 
   return (
     <div>
@@ -235,23 +254,27 @@ export function ImageListDropzone({
 
       {value.length > 0 && (
         <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
-          {value.map((src, i) => (
-            <div key={i} className="relative overflow-hidden rounded-md border border-min-border">
-              <img
-                src={src}
-                alt={`${label} ${i + 1}`}
-                className="h-20 w-full object-cover"
-              />
-              <button
-                type="button"
-                aria-label="Удалить фото"
-                onClick={() => removeOne(i)}
-                className="absolute right-1 top-1 rounded-full bg-black/70 px-1.5 text-xs text-white"
-              >
-                ✕
-              </button>
-            </div>
-          ))}
+          {value.map((src, i) => {
+            const thumbs = alignAlbumThumbs(value, thumbValues)
+            return (
+              <div key={i} className="relative overflow-hidden rounded-md border border-min-border">
+                <img
+                  src={pickImgSrc(src, thumbs[i])}
+                  alt={`${label} ${i + 1}`}
+                  className="h-20 w-full object-cover"
+                  decoding="async"
+                />
+                <button
+                  type="button"
+                  aria-label="Удалить фото"
+                  onClick={() => removeOne(i)}
+                  className="absolute right-1 top-1 rounded-full bg-black/70 px-1.5 text-xs text-white"
+                >
+                  ✕
+                </button>
+              </div>
+            )
+          })}
         </div>
       )}
 

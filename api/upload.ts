@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { randomBytes } from 'node:crypto'
-import { put } from '@vercel/blob'
+import { putBlob } from '../src/lib/blobStore.js'
 import { hasValidAdminSession } from '../src/lib/adminAuth.js'
 
 /**
@@ -26,6 +26,9 @@ const MAX_BODY_BYTES = 4 * 1024 * 1024
 interface UploadPayload {
   data?: unknown
   type?: unknown
+  /** Optional thumbnail variant (same image, downscaled client-side). */
+  data2?: unknown
+  type2?: unknown
 }
 
 function firstHeader(value: string | string[] | undefined): string | undefined {
@@ -47,6 +50,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(400).json({ error: 'Некорректное тело запроса' })
   }
 
+  // The thumbnail must arrive as a complete pair; a half-sent variant is a
+  // malformed request rather than something we should guess about.
+  const hasThumbPart = payload.type2 !== undefined || payload.data2 !== undefined
+  let thumbType: string | null = null
+  if (hasThumbPart) {
+    if (
+      typeof payload.type2 !== 'string' ||
+      typeof payload.data2 !== 'string' ||
+      payload.data2.length === 0
+    ) {
+      return res.status(400).json({ error: 'Некорректное тело запроса' })
+    }
+    if (!IMAGE_CONTENT_TYPES.has(payload.type2)) {
+      return res.status(415).json({ error: 'Поддерживаются только JPG, PNG и WebP' })
+    }
+    thumbType = payload.type2
+  }
+
   const cookie = firstHeader(req.headers.cookie)
   const csrfToken = firstHeader(req.headers['x-csrf-token'])
   if (!hasValidAdminSession(cookie, csrfToken)) {
@@ -61,16 +82,33 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (body.length > MAX_BODY_BYTES) {
     return res.status(413).json({ error: 'Файл слишком большой' })
   }
+  let thumbBody: Buffer | null = null
+  if (thumbType !== null && typeof payload.data2 === 'string') {
+    thumbBody = Buffer.from(payload.data2, 'base64')
+    if (thumbBody.length === 0) {
+      return res.status(400).json({ error: 'Некорректное тело запроса' })
+    }
+    if (thumbBody.length > MAX_BODY_BYTES) {
+      return res.status(413).json({ error: 'Файл слишком большой' })
+    }
+  }
 
   try {
     const ext = EXT_BY_TYPE[payload.type]
-    const pathname = `cms/${Date.now().toString(36)}${randomBytes(4).toString('hex')}.${ext}`
-    const blob = await put(pathname, body, {
-      access: 'public',
-      addRandomSuffix: true,
-      contentType: payload.type,
+    const base = `${Date.now().toString(36)}${randomBytes(4).toString('hex')}`
+    const blob = await putBlob(`cms/${base}.${ext}`, body, { contentType: payload.type })
+    let thumbUrl: string | undefined
+    if (thumbBody !== null && thumbType !== null) {
+      const thumbBlob = await putBlob(`cms/${base}-thumb.${EXT_BY_TYPE[thumbType]}`, thumbBody, {
+        contentType: thumbType,
+      })
+      thumbUrl = thumbBlob.url
+    }
+    return res.status(200).json({
+      url: blob.url,
+      pathname: blob.pathname,
+      ...(thumbUrl !== undefined ? { thumbUrl } : {}),
     })
-    return res.status(200).json({ url: blob.url, pathname: blob.pathname })
   } catch (err) {
     console.error('[upload] failed:', err instanceof Error ? err.message : err)
     return res.status(502).json({ error: 'Не удалось сохранить файл' })

@@ -4,6 +4,7 @@ import 'yet-another-react-lightbox/styles.css'
 const Lightbox = lazy(() => import('yet-another-react-lightbox'))
 import type { CmsData, GalleryCategory } from '@/types/cms'
 import type { SectionVariant } from '@/components/ui/Section'
+import { pickImgSrc } from '@/lib/imageVariants'
 import { Section } from '@/components/ui/Section'
 import { Button } from '@/components/ui/Button'
 import { SectionHeading } from '@/components/scrollytelling/SectionHeading'
@@ -84,9 +85,10 @@ export function GallerySection({ cms, variant }: { cms: CmsData; variant?: Secti
             aria-label={`Открыть фото ${i + 1}: ${CATEGORY_LABELS[item.category] ?? item.category}`}
           >
             <img
-              src={item.photoUrl}
+              src={pickImgSrc(item.photoUrl, item.photoThumbUrl)}
               alt={`Фотография — ${CATEGORY_LABELS[item.category] ?? item.category}`}
               loading="lazy"
+              decoding="async"
               className="w-full transition-transform duration-500 group-hover:scale-[1.02]"
             />
           </button>
