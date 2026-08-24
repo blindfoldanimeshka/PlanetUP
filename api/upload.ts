@@ -8,10 +8,8 @@ import { hasValidAdminSession } from '../src/lib/adminAuth.js'
  *
  * The compressed image bytes are POSTed here (same-origin fetch with the
  * admin session cookie + CSRF header), and the function stores them in
- * Vercel Blob server-side. We deliberately do NOT use @vercel/blob/client:
- * its gateway round-trip through vercel.com breaks under our strict CSP and
- * is not CORS-open to arbitrary deployment domains. Client-side compression
- * keeps bodies far below the 4.5 MB serverless limit.
+ * MinIO server-side via putBlob(). Client-side compression keeps bodies
+ * far below the 4.5 MB serverless limit.
  */
 
 const IMAGE_CONTENT_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])

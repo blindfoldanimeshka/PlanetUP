@@ -9,8 +9,6 @@ import contentHandler from '../api/content.js'
 import submitFormHandler from '../api/submit-form.js'
 import submissionsHandler from '../api/submissions.js'
 import sessionHandler from '../api/admin/session.js'
-import webhookHandler from '../api/tg/webhook.js'
-import { resolveBlobConfig } from '../src/lib/blobStore.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const root = resolve(__dirname, '..')
@@ -60,14 +58,6 @@ mount('/api/content', contentHandler as unknown as ApiHandler)
 mount('/api/submit-form', submitFormHandler as unknown as ApiHandler)
 mount('/api/submissions', submissionsHandler as unknown as ApiHandler)
 mount('/api/admin/session', sessionHandler as unknown as ApiHandler)
-mount('/api/tg/webhook', webhookHandler as unknown as ApiHandler)
-
-// Serve uploaded blobs (local driver) under the configured public prefix.
-const cfg = resolveBlobConfig()
-if (cfg.driver === 'local') {
-  const uploadsRoot = resolve(root, cfg.localDir)
-  app.use(cfg.publicPrefix, express.static(uploadsRoot))
-}
 
 // Serve the SPA (built by `vite build` into dist/).
 if (existsSync(distDir)) {
@@ -84,5 +74,5 @@ if (existsSync(distDir)) {
 }
 
 app.listen(PORT, () => {
-  console.log(`[site] listening on http://localhost:${PORT} (blob driver=${cfg.driver})`)
+  console.log(`[site] listening on http://localhost:${PORT} (blob driver=minio)`)
 })

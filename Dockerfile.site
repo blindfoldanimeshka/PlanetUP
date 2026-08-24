@@ -4,9 +4,6 @@ FROM node:22-slim
 WORKDIR /app
 
 ENV NODE_ENV=production
-ENV BLOB_DRIVER=local
-ENV BLOB_LOCAL_DIR=/app/uploads
-ENV BLOB_PUBLIC_PREFIX=/uploads
 ENV PORT=3000
 
 COPY package*.json ./

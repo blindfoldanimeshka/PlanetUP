@@ -3,12 +3,12 @@ import sessionHandler from '../api/admin/session.js'
 
 const { mocks } = vi.hoisted(() => ({
   mocks: {
-    put: vi.fn(),
+    putBlob: vi.fn(),
   },
 }))
 
-vi.mock('@vercel/blob', () => ({
-  put: mocks.put,
+vi.mock('../src/lib/blobStore.js', () => ({
+  putBlob: mocks.putBlob,
 }))
 
 vi.mock('../src/lib/storage.js', () => ({
@@ -46,11 +46,10 @@ async function adminHeaders(extra: Record<string, string> = {}) {
 }
 
 beforeEach(async () => {
-  mocks.put.mockReset()
+  mocks.putBlob.mockReset()
   vi.resetModules()
   vi.stubEnv('ADMIN_PASSWORD', 'correct horse battery staple')
   vi.stubEnv('ADMIN_SESSION_SECRET', 'a long test session secret that is never deployed')
-  vi.stubEnv('BLOB_READ_WRITE_TOKEN', 'vercel_blob_rw_store_test_token')
   handler = (await import('../api/upload.js')).default
   vi.spyOn(console, 'log').mockImplementation(() => {})
   vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -68,10 +67,10 @@ describe('upload API', () => {
 
     expect(res.status).toHaveBeenCalledWith(405)
     expect(res.json).toHaveBeenCalledWith({ error: 'Method not allowed' })
-    expect(mocks.put).not.toHaveBeenCalled()
+    expect(mocks.putBlob).not.toHaveBeenCalled()
   })
 
-  it('POST without admin session returns 401 and never touches Blob', async () => {
+  it('POST without admin session returns 401 and never touches storage', async () => {
     const res = mockRes()
     await handler(
       {
@@ -84,12 +83,12 @@ describe('upload API', () => {
 
     expect(res.status).toHaveBeenCalledWith(401)
     expect(res.json).toHaveBeenCalledWith({ error: 'Unauthorized' })
-    expect(mocks.put).not.toHaveBeenCalled()
+    expect(mocks.putBlob).not.toHaveBeenCalled()
   })
 
   it('valid session + CSRF: stores the photo under cms/ and returns the url', async () => {
-    mocks.put.mockResolvedValue({
-      url: 'https://store.public.blob.vercel-storage.com/cms/photo-abc.webp',
+    mocks.putBlob.mockResolvedValue({
+      url: 'https://tunnel.example.com/planetup/cms/photo-abc.webp',
       pathname: 'cms/photo-abc.webp',
     })
     const headers = await adminHeaders({ 'content-type': 'application/json' })
@@ -106,13 +105,14 @@ describe('upload API', () => {
     expect(res.status).toHaveBeenCalledWith(200)
     expect(res.json).toHaveBeenCalledWith(
       expect.objectContaining({
-        url: 'https://store.public.blob.vercel-storage.com/cms/photo-abc.webp',
+        url: 'https://tunnel.example.com/planetup/cms/photo-abc.webp',
       }),
     )
-    expect(mocks.put).toHaveBeenCalledTimes(1)
-    const [pathname, , opts] = mocks.put.mock.calls[0]
+    expect(mocks.putBlob).toHaveBeenCalledTimes(1)
+    const [pathname, body, opts] = mocks.putBlob.mock.calls[0]
     expect(String(pathname)).toMatch(/^cms\/[a-z0-9][\w.-]*\.webp$/)
-    expect(opts).toEqual(expect.objectContaining({ access: 'public', addRandomSuffix: true }))
+    expect(Buffer.isBuffer(body)).toBe(true)
+    expect(opts).toEqual({ contentType: 'image/webp' })
   })
 
   it('rejects unsupported content types with 415', async () => {
@@ -128,7 +128,7 @@ describe('upload API', () => {
     )
 
     expect(res.status).toHaveBeenCalledWith(415)
-    expect(mocks.put).not.toHaveBeenCalled()
+    expect(mocks.putBlob).not.toHaveBeenCalled()
   })
 
   it('rejects bodies above the 4 MB cap with 413', async () => {
@@ -145,11 +145,11 @@ describe('upload API', () => {
     )
 
     expect(res.status).toHaveBeenCalledWith(413)
-    expect(mocks.put).not.toHaveBeenCalled()
+    expect(mocks.putBlob).not.toHaveBeenCalled()
   })
 
-  it('maps Blob failures to 502 without leaking internals', async () => {
-    mocks.put.mockRejectedValue(new Error('blob unavailable'))
+  it('maps storage failures to 502 without leaking internals', async () => {
+    mocks.putBlob.mockRejectedValue(new Error('minio unavailable'))
     const headers = await adminHeaders({ 'content-type': 'application/json' })
     const res = mockRes()
     await handler(
@@ -166,8 +166,8 @@ describe('upload API', () => {
   })
 
   it('stores a thumbnail alongside the full photo and returns both URLs', async () => {
-    mocks.put.mockImplementation(async (pathname: string) => ({
-      url: `https://store.public.blob.vercel-storage.com/${pathname}`,
+    mocks.putBlob.mockImplementation(async (pathname: string) => ({
+      url: `https://tunnel.example.com/planetup/${pathname}`,
       pathname,
     }))
     const headers = await adminHeaders({ 'content-type': 'application/json' })
@@ -187,10 +187,10 @@ describe('upload API', () => {
     )
 
     expect(res.status).toHaveBeenCalledWith(200)
-    expect(mocks.put).toHaveBeenCalledTimes(2)
-    const [thumbPath, , thumbOpts] = mocks.put.mock.calls[1]
+    expect(mocks.putBlob).toHaveBeenCalledTimes(2)
+    const [thumbPath, , thumbOpts] = mocks.putBlob.mock.calls[1]
     expect(String(thumbPath)).toMatch(/^cms\/[\w.-]+-thumb\.webp$/)
-    expect(thumbOpts).toEqual(expect.objectContaining({ access: 'public', contentType: 'image/webp' }))
+    expect(thumbOpts).toEqual({ contentType: 'image/webp' })
     const payload = res.json.mock.calls[0][0] as Record<string, string>
     expect(payload.url).toContain('/cms/')
     expect(payload.thumbUrl).toContain('-thumb.webp')
@@ -210,7 +210,7 @@ describe('upload API', () => {
     )
 
     expect(res.status).toHaveBeenCalledWith(400)
-    expect(mocks.put).not.toHaveBeenCalled()
+    expect(mocks.putBlob).not.toHaveBeenCalled()
   })
 
   it('rejects an unsupported thumbnail mime type with 415', async () => {
@@ -231,7 +231,7 @@ describe('upload API', () => {
     )
 
     expect(res.status).toHaveBeenCalledWith(415)
-    expect(mocks.put).not.toHaveBeenCalled()
+    expect(mocks.putBlob).not.toHaveBeenCalled()
   })
 
   it('rejects an oversized thumbnail body with 413', async () => {
@@ -253,6 +253,6 @@ describe('upload API', () => {
     )
 
     expect(res.status).toHaveBeenCalledWith(413)
-    expect(mocks.put).not.toHaveBeenCalled()
+    expect(mocks.putBlob).not.toHaveBeenCalled()
   })
 })

@@ -90,9 +90,8 @@ export function hasValidAdminSession(cookieHeader: string | undefined, csrfToken
 
 /**
  * Cookie-only session validation for endpoints that cannot receive custom
- * headers from their client (e.g. @vercel/blob client uploads, whose internal
- * token request never carries our x-csrf-token header). Must be paired with a
- * same-origin Origin/Referer check to retain CSRF defense.
+ * headers from their client. Must be paired with a same-origin Origin/Referer
+ * check to retain CSRF defense.
  */
 export function hasValidAdminSessionCookie(cookieHeader: string | undefined): boolean {
   return verifySessionToken(parseCookie(cookieHeader, SESSION_COOKIE)) !== null

@@ -1,78 +1,44 @@
-import { Redis } from '@upstash/redis'
 import { createHash } from 'node:crypto'
 import type { CmsData, GalleryItem, Group, Subscription, Trainer, LifePost, Testimonial } from '../types/cms.js'
 import { buildContentManifest, type ContentManifest } from './contentManifest.js'
+import { getJson, putJson } from './objectStore.js'
 
+/* ------------------------------------------------------------------ */
+/*  Object keys inside the MinIO bucket (path-style addressing).       */
+/*  Everything the old Upstash Redis stored now lives as JSON objects: */
+/*   cms:content     -> state/content.json                             */
+/*   cms:manifest    -> state/manifest.json                            */
+/*   cms:submissions -> state/submissions.json (array, newest first)   */
+/*  Uploaded photos stay under cms/<id>.webp next to them.             */
+/* ------------------------------------------------------------------ */
 
-let _redis: Redis | null = null
-
-/**
- * Reads and validates the Upstash Redis connection configuration from the
- * environment.
- *
- * Throws a clear Error if either `UPSTASH_REDIS_REST_URL` or
- * `UPSTASH_REDIS_REST_TOKEN` is missing/empty, so a misconfigured deployment
- * fails fast at startup with an actionable message instead of producing
- * cryptic auth errors deep inside the first Redis request.
- */
-export function getRedisConfig(): { url: string; token: string } {
-  const url = process.env.UPSTASH_REDIS_REST_URL
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN
-  if (!url || !token) {
-    const missing: string[] = []
-    if (!url) missing.push('UPSTASH_REDIS_REST_URL')
-    if (!token) missing.push('UPSTASH_REDIS_REST_TOKEN')
-    throw new Error(
-      `Redis is not configured: ${missing.join(' and ')} ${missing.length > 1 ? 'are' : 'is'} not set. ` +
-        'Set the Upstash Redis environment variables before starting the app.'
-    )
-  }
-  return { url, token }
-}
-
-/** Lazy singleton: created on first use so env vars are loaded by then. */
-function db(): Redis {
-  if (!_redis) {
-    _redis = new Redis(getRedisConfig())
-  }
-  return _redis
-}
-
-// Namespace prefix for CMS keys. Default 'cms' keeps production keys unchanged
-// ('cms:content'). Set CMS_KEY_PREFIX (e.g. 'local') in a self-hosted Docker instance
-// to isolate its content from a shared Redis used by production.
-const CMS_KEY_PREFIX = process.env.CMS_KEY_PREFIX || 'cms'
-
-const KEYS = {
-  content: `${CMS_KEY_PREFIX}:content`,          // full CmsData blob
-  adminState: (chatId: number) => `tg:state:${chatId}`,  // conversation state
-  adminChatIds: 'tg:admins',       // set of authorized admin chat IDs
+const OBJECTS = {
+  content: 'state/content.json',
+  manifest: 'state/manifest.json',
+  submissions: 'state/submissions.json',
 } as const
 
-
 export async function getContent(): Promise<CmsData | null> {
-  return await db().get<CmsData>(KEYS.content)
+  return await getJson<CmsData>(OBJECTS.content)
 }
 
 export async function setContent(data: CmsData): Promise<void> {
-  await db().set(KEYS.content, data)
+  await putJson(OBJECTS.content, data)
 }
 
 /* ---------- Content manifest (lightweight, network-first payload) ---------- */
 
-const MANIFEST_KEY = `${CMS_KEY_PREFIX}:manifest`
-
 export async function getContentManifest(): Promise<ContentManifest | null> {
-  return await db().get<ContentManifest>(MANIFEST_KEY)
+  return await getJson<ContentManifest>(OBJECTS.manifest)
 }
 
 export async function setContentManifest(manifest: ContentManifest): Promise<void> {
-  await db().set(MANIFEST_KEY, manifest)
+  await putJson(OBJECTS.manifest, manifest)
 }
 
 /**
  * Rebuild the compact manifest from the current full content and persist it.
- * Call after any write that changes photo URLs (seed, thumb migration, bot edits)
+ * Call after any write that changes photo URLs (seed, thumb migration, edits)
  * so `/api/content?view=manifest` stays in sync. No-op if content is absent.
  */
 export async function refreshContentManifest(): Promise<void> {
@@ -84,19 +50,9 @@ export async function refreshContentManifest(): Promise<void> {
 // Section helpers — read section, mutate, write back
 
 /**
- * Read-modify-write for a single CMS section.
- *
- * NOTE — TOCTOU race condition: this reads the whole `CmsData` blob, applies
- * `fn` in memory, then writes it back. Between the read and the write another
- * writer could mutate the same (or a different) section, and this write would
- * clobber their change (lost update / time-of-check-to-time-of-use).
- *
- * This is acceptable for the current usage: edits are performed exclusively by
- * a single Telegram bot / admin flow at low concurrency, where simultaneous
- * conflicting writes are effectively impossible. A full fix would use a Redis
- * transaction / optimistic locking (WATCH + MULTI/EXEC) on the content key, but
- * that is unnecessary complexity for this access pattern. Revisit if concurrent
- * writers are ever introduced.
+ * Read-modify-write of a single CmsData section. Deliberately NOT locked:
+ * writes are single-admin and rare, so optimistic whole-blob writes keep the
+ * object-store access pattern simple. Revisit if concurrent writers appear.
  */
 async function mutate<T extends keyof CmsData>(
   section: T,
@@ -222,50 +178,21 @@ export async function updateSettings(settings: CmsData['settings']): Promise<voi
   await setContent(current)
 }
 
-export interface AdminState {
-  section: string          // e.g. "schedule", "subscriptions"
-  action: string           // e.g. "edit", "add", "awaitingPrice"
-  targetId?: string        // item being edited
-  draft?: Record<string, unknown>  // partial data being collected
-  updatedAt: number
-}
-
-export async function getAdminState(chatId: number): Promise<AdminState | null> {
-  return await db().get<AdminState>(KEYS.adminState(chatId))
-}
-
-export async function setAdminState(chatId: number, state: AdminState): Promise<void> {
-  await db().set(KEYS.adminState(chatId), state, { ex: 3600 }) // 1h TTL
-}
-
-export async function clearAdminState(chatId: number): Promise<void> {
-  await db().del(KEYS.adminState(chatId))
-}
-
-export async function getAdminChatIds(): Promise<number[]> {
-  const ids = await db().smembers(KEYS.adminChatIds)
-  return ids.map(Number)
-}
-
-export async function addAdminChatId(chatId: number): Promise<void> {
-  await db().sadd(KEYS.adminChatIds, chatId)
-}
-
-export async function isAdmin(chatId: number): Promise<boolean> {
-  const ids = await getAdminChatIds()
-  return ids.includes(chatId)
-}
-
 /* ---------- Submissions (booking inquiries) ---------- */
-
-const SUBMISSIONS_KEY = `${CMS_KEY_PREFIX}:submissions`
-const BOOKING_RATE_LIMIT_SECONDS = 60
 
 export interface Submission {
   id: string
   createdAt: string
   status?: 'new' | 'processed'
   payload: Record<string, unknown>
+}
+
+async function readSubmissions(): Promise<Submission[]> {
+  return (await getJson<Submission[]>(OBJECTS.submissions)) ?? []
+}
+
+async function writeSubmissions(list: Submission[]): Promise<void> {
+  await putJson(OBJECTS.submissions, list)
 }
 
 export async function addSubmission(payload: Record<string, unknown>): Promise<Submission> {
@@ -275,64 +202,80 @@ export async function addSubmission(payload: Record<string, unknown>): Promise<S
     status: 'new',
     payload,
   }
-  await db().lpush(SUBMISSIONS_KEY, sub)
+  const all = await readSubmissions()
+  all.unshift(sub) // newest first — same ordering the old Redis lpush gave
+  await writeSubmissions(all)
   return sub
 }
 
 /** Atomically reserves one booking-form submission per client per minute. */
 export async function claimSubmissionRateLimit(clientIp: string): Promise<boolean> {
   const key = createHash('sha256').update(clientIp).digest('hex')
-  const result = await db().set(`rate:booking:${key}`, '1', {
-    nx: true,
-    ex: BOOKING_RATE_LIMIT_SECONDS,
-  })
-  return result === 'OK'
+  const now = Date.now()
+  const existing = bookingLimits.get(key)
+  if (existing !== undefined && existing > now) return false
+  bookingLimits.set(key, now + BOOKING_RATE_LIMIT_MS)
+  return true
 }
 
 export async function getSubmissions(): Promise<Submission[]> {
-  const raw = await db().lrange<Submission>(SUBMISSIONS_KEY, 0, -1)
-  return raw ?? []
+  return await readSubmissions()
 }
 
 export async function deleteSubmission(id: string): Promise<void> {
-  const all = await getSubmissions()
-  const next = all.filter((s) => s.id !== id)
-  await db().del(SUBMISSIONS_KEY)
-  if (next.length > 0) {
-    await db().lpush(SUBMISSIONS_KEY, ...next)
-  }
+  const all = await readSubmissions()
+  await writeSubmissions(all.filter((s) => s.id !== id))
 }
 
 export async function updateSubmissionStatus(
   id: string,
   status: 'new' | 'processed'
 ): Promise<void> {
-  const all = await getSubmissions()
-  const next = all.map((s) => (s.id === id ? { ...s, status } : s))
-  await db().del(SUBMISSIONS_KEY)
-  if (next.length > 0) {
-    await db().lpush(SUBMISSIONS_KEY, ...next)
-  }
+  const all = await readSubmissions()
+  await writeSubmissions(all.map((s) => (s.id === id ? { ...s, status } : s)))
 }
 
-/* ---------- Admin login rate limiting (brute-force protection) ---------- */
+/* ---------- Rate limiting (in-memory; per serverless instance) ----------
+ * Without Redis there is no cross-instance atomic store left, so both limiter
+ * now live in module-scope Maps. They reset on cold start — acceptable here:
+ * booking limit is a soft anti-spam guard and the login limiter protects a
+ * single-admin endpoint where per-instance enforcement still stops bursts.
+ * Revisit with a shared store if multi-instance abuse becomes real.
+ */
 
-const ADMIN_LOGIN_WINDOW_SECONDS = 15 * 60
+const BOOKING_RATE_LIMIT_MS = 60_000
+const bookingLimits = new Map<string, number>() // hashed ip -> expiresAt (ms)
+
+const ADMIN_LOGIN_WINDOW_MS = 15 * 60_000
 const ADMIN_LOGIN_MAX_ATTEMPTS = 5
+interface AdminLoginAttempt {
+  count: number
+  windowStart: number
+}
+const adminLoginLimits = new Map<string, AdminLoginAttempt>()
+
+function hashIp(clientIp: string): string {
+  return createHash('sha256').update(clientIp).digest('hex')
+}
 
 export async function checkAdminLoginRateLimit(
   clientIp: string
 ): Promise<{ allowed: boolean; retryAfter: number }> {
-  const key = `ratelimit:admin:${createHash('sha256').update(clientIp).digest('hex')}`
-  const ttl = await db().ttl(key)
-  const count = await db().incr(key)
-  if (count === 1) await db().expire(key, ADMIN_LOGIN_WINDOW_SECONDS)
-  if (count > ADMIN_LOGIN_MAX_ATTEMPTS) {
-    return { allowed: false, retryAfter: Math.max(ttl, 0) }
+  const key = `admin:${hashIp(clientIp)}`
+  const now = Date.now()
+  let entry = adminLoginLimits.get(key)
+  if (!entry || now - entry.windowStart >= ADMIN_LOGIN_WINDOW_MS) {
+    entry = { count: 0, windowStart: now }
+  }
+  entry.count += 1
+  adminLoginLimits.set(key, entry)
+  if (entry.count > ADMIN_LOGIN_MAX_ATTEMPTS) {
+    const windowEnd = entry.windowStart + ADMIN_LOGIN_WINDOW_MS
+    return { allowed: false, retryAfter: Math.max(1, Math.ceil((windowEnd - now) / 1000)) }
   }
   return { allowed: true, retryAfter: 0 }
 }
 
 export async function resetAdminLoginRateLimit(clientIp: string): Promise<void> {
-  await db().del(`ratelimit:admin:${createHash('sha256').update(clientIp).digest('hex')}`)
+  adminLoginLimits.delete(`admin:${hashIp(clientIp)}`)
 }

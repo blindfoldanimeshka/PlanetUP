@@ -1,65 +1,55 @@
-import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import type { CmsData } from '../src/types/cms'
 import { siteContent } from '../src/data/content'
 
 /* ------------------------------------------------------------------ */
-/*  In-memory fake for @upstash/redis                                  */
-/*  State lives in module-level Maps shared by every FakeRedis         */
-/*  instance, so the instance created by storage.ts and the one used   */
-/*  in tests observe the same data.                                    */
+/*  In-memory fake for the MinIO object seam (src/lib/objectStore).    */
+/*  State lives in a module-level Map shared between the fake the      */
+/*  storage layer uses and the one tests inspect.                      */
 /* ------------------------------------------------------------------ */
 
-const { FakeRedis } = vi.hoisted(() => {
-  const store = new Map<string, unknown>()
-  const lists = new Map<string, unknown[]>()
-  const sets = new Map<string, Set<unknown>>()
-  let lastSetOpts: { ex?: number } | null = null
-
-  class FakeRedis {
-    async get<T>(key: string): Promise<T | null> {
-      return (store.get(key) as T) ?? null
-    }
-    async set(key: string, value: unknown, opts?: { ex?: number }): Promise<void> {
-      store.set(key, value)
-      if (opts) lastSetOpts = opts
-    }
-    async del(...keys: string[]): Promise<void> {
-      for (const k of keys) {
-        store.delete(k)
-        lists.delete(k)
-        sets.delete(k)
-      }
-    }
-    async lpush(key: string, ...values: unknown[]): Promise<void> {
-      const current = lists.get(key) ?? []
-      current.unshift(...values)
-      lists.set(key, current)
-    }
-    async lrange<T>(key: string): Promise<T[] | null> {
-      return (lists.get(key) as T[]) ?? null
-    }
-    async sadd(key: string, ...values: unknown[]): Promise<void> {
-      const current = sets.get(key) ?? new Set<unknown>()
-      for (const v of values) current.add(v)
-      sets.set(key, current)
-    }
-    async smembers(key: string): Promise<unknown[]> {
-      return Array.from(sets.get(key) ?? [])
-    }
-    reset(): void {
-      store.clear()
-      lists.clear()
-      sets.clear()
-      lastSetOpts = null
-    }
-    lastOpts(): { ex?: number } | null {
-      return lastSetOpts
-    }
+const { fake } = vi.hoisted(() => {
+  const objects = new Map<string, unknown>()
+  const calls = { put: vi.fn(), remove: vi.fn() }
+  return {
+    fake: {
+      objects,
+      calls,
+      reset(): void {
+        objects.clear()
+        calls.put.mockClear()
+        calls.remove.mockClear()
+      },
+    },
   }
-  return { FakeRedis }
 })
 
-vi.mock('@upstash/redis', () => ({ Redis: FakeRedis }))
+vi.mock('../src/lib/objectStore.js', () => ({
+  getMinioConfig: vi.fn(() => ({
+    endpoint: 'minio.test',
+    port: 9000,
+    useSSL: true,
+    accessKey: 'a',
+    secretKey: 's',
+    bucket: 'planetup',
+    publicUrl: '',
+  })),
+  getClient: vi.fn(async () => ({})),
+  getJson: vi.fn(async (key: string) => (fake.objects.has(key) ? fake.objects.get(key) : null)),
+  putJson: vi.fn(async (key: string, value: unknown) => {
+    fake.objects.set(key, structuredClone(value))
+    fake.calls.put(key, value)
+  }),
+  removeObject: vi.fn(async (key: string) => {
+    fake.objects.delete(key)
+    fake.calls.remove(key)
+  }),
+  putBuffer: vi.fn(async () => {}),
+}))
+
+vi.stubEnv('MINIO_ENDPOINT', 'minio.test')
+vi.stubEnv('MINIO_ACCESS_KEY', 'test-access-key')
+vi.stubEnv('MINIO_SECRET_KEY', 'test-secret-key-0123456789')
 
 /* eslint-disable import/first */
 import {
@@ -85,30 +75,15 @@ import {
   deleteTestimonial,
   getSettings,
   updateSettings,
-  getAdminState,
-  setAdminState,
-  clearAdminState,
-  getAdminChatIds,
-  addAdminChatId,
-  isAdmin,
   addSubmission,
   getSubmissions,
   deleteSubmission,
   updateSubmissionStatus,
-  getRedisConfig,
+  claimSubmissionRateLimit,
+  checkAdminLoginRateLimit,
+  resetAdminLoginRateLimit,
 } from '../src/lib/storage'
 /* eslint-enable import/first */
-
-/* The real client construction now requires UPSTASH_REDIS_REST_URL/TOKEN to be
- * set. The existing tests run against the mocked Redis and don't set those vars,
- * so we provide dummy values here to keep the production check satisfied while
- * the dedicated "missing env" test below temporarily removes them. */
-beforeAll(() => {
-  process.env.UPSTASH_REDIS_REST_URL = process.env.UPSTASH_REDIS_REST_URL ?? 'http://localhost:6379'
-  process.env.UPSTASH_REDIS_REST_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN ?? 'test-token'
-})
-
-const fake = new FakeRedis()
 
 // Spread the current static defaults so baseContent always satisfies CmsData
 // even when new CMS fields are introduced.
@@ -147,6 +122,11 @@ describe('content get/set', () => {
     await setContent(data)
     const got = await getContent()
     expect(got?.groups[0].name).toBe('A')
+  })
+
+  it('stores content as the state/content.json object', async () => {
+    await setContent(baseContent)
+    expect(fake.objects.has('state/content.json')).toBe(true)
   })
 })
 
@@ -207,6 +187,7 @@ describe('subscriptions CRUD', () => {
   it('deletes a subscription', async () => {
     await setContent({ ...baseContent, subscriptions: [{ id: 's1', name: 'A', price: 'p', description: 'd', conditions: 'c', sortOrder: 1 }] })
     await deleteSubscription('s1')
+    expect(await getSubmissions()).not.toContainEqual(expect.objectContaining({ id: 's1' }))
     expect(await getSubscriptions()).toEqual([])
   })
 })
@@ -276,43 +257,6 @@ describe('settings', () => {
   })
 })
 
-describe('admin state', () => {
-  it('setAdminState stores state with 1h TTL and getAdminState reads it back', async () => {
-    await setAdminState(123, { section: 'schedule', action: 'add', updatedAt: 1 })
-    const state = await getAdminState(123)
-    expect(state?.section).toBe('schedule')
-    expect(state?.action).toBe('add')
-    expect(fake.lastOpts()?.ex).toBe(3600)
-  })
-
-  it('getAdminState returns null for unknown chat', async () => {
-    expect(await getAdminState(999)).toBeNull()
-  })
-
-  it('clearAdminState removes the state', async () => {
-    await setAdminState(123, { section: 'team', action: 'edit', targetId: 't1', updatedAt: 1 })
-    await clearAdminState(123)
-    expect(await getAdminState(123)).toBeNull()
-  })
-})
-
-describe('admin authorization', () => {
-  it('isAdmin returns false before adding any chat', async () => {
-    expect(await isAdmin(123)).toBe(false)
-  })
-
-  it('addAdminChatId + isAdmin + getAdminChatIds', async () => {
-    await addAdminChatId(111)
-    await addAdminChatId(222)
-    await addAdminChatId(111) // dedup via set
-    expect(await isAdmin(111)).toBe(true)
-    expect(await isAdmin(222)).toBe(true)
-    expect(await isAdmin(333)).toBe(false)
-    const ids = await getAdminChatIds()
-    expect(ids.sort((a, b) => a - b)).toEqual([111, 222])
-  })
-})
-
 describe('submissions', () => {
   let ms = 1_700_000_000_000
 
@@ -335,12 +279,12 @@ describe('submissions', () => {
     expect(await getSubmissions()).toEqual([])
   })
 
-  it('getSubmissions returns stored submissions', async () => {
+  it('getSubmissions returns stored submissions, newest first', async () => {
     await addSubmission({ a: 1 })
     await addSubmission({ a: 2 })
     const subs = await getSubmissions()
     expect(subs).toHaveLength(2)
-    expect(subs[0].payload).toEqual({ a: 2 }) // lpush → newest first
+    expect(subs[0].payload).toEqual({ a: 2 }) // newest first
   })
 
   it('deleteSubmission removes by id', async () => {
@@ -362,34 +306,55 @@ describe('submissions', () => {
   })
 })
 
-describe('redis configuration', () => {
-  it('getRedisConfig throws when UPSTASH_REDIS_REST_URL/TOKEN are missing', () => {
-    const savedUrl = process.env.UPSTASH_REDIS_REST_URL
-    const savedToken = process.env.UPSTASH_REDIS_REST_TOKEN
-    try {
-      delete process.env.UPSTASH_REDIS_REST_URL
-      delete process.env.UPSTASH_REDIS_REST_TOKEN
-      expect(() => getRedisConfig()).toThrow(/UPSTASH_REDIS_REST_URL/)
-    } finally {
-      if (savedUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL
-      else process.env.UPSTASH_REDIS_REST_URL = savedUrl
-      if (savedToken === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN
-      else process.env.UPSTASH_REDIS_REST_TOKEN = savedToken
-    }
+describe('booking rate limit (in-memory)', () => {
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
-  it('getRedisConfig throws when only the token is missing', () => {
-    const savedUrl = process.env.UPSTASH_REDIS_REST_URL
-    const savedToken = process.env.UPSTASH_REDIS_REST_TOKEN
-    try {
-      process.env.UPSTASH_REDIS_REST_URL = 'http://localhost:6379'
-      delete process.env.UPSTASH_REDIS_REST_TOKEN
-      expect(() => getRedisConfig()).toThrow(/UPSTASH_REDIS_REST_TOKEN/)
-    } finally {
-      if (savedUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL
-      else process.env.UPSTASH_REDIS_REST_URL = savedUrl
-      if (savedToken === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN
-      else process.env.UPSTASH_REDIS_REST_TOKEN = savedToken
+  it('allows the first claim per IP and blocks within the window', async () => {
+    expect(await claimSubmissionRateLimit('1.2.3.4')).toBe(true)
+    expect(await claimSubmissionRateLimit('1.2.3.4')).toBe(false)
+    // other IPs are independent
+    expect(await claimSubmissionRateLimit('5.6.7.8')).toBe(true)
+  })
+
+  it('unblocks after the 60s window passes', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(0)
+    expect(await claimSubmissionRateLimit('7.7.7.7')).toBe(true)
+    expect(await claimSubmissionRateLimit('7.7.7.7')).toBe(false)
+    vi.setSystemTime(60_001)
+    expect(await claimSubmissionRateLimit('7.7.7.7')).toBe(true)
+  })
+})
+
+describe('admin login rate limit (in-memory)', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('allows up to 5 attempts then blocks with retryAfter', async () => {
+    for (let i = 0; i < 5; i++) {
+      const r = await checkAdminLoginRateLimit('9.9.9.9')
+      expect(r.allowed).toBe(true)
     }
+    const blocked = await checkAdminLoginRateLimit('9.9.9.9')
+    expect(blocked.allowed).toBe(false)
+    expect(blocked.retryAfter).toBeGreaterThan(0)
+  })
+
+  it('resetAdminLoginRateLimit clears the counter', async () => {
+    for (let i = 0; i < 5; i++) await checkAdminLoginRateLimit('9.9.9.9')
+    await resetAdminLoginRateLimit('9.9.9.9')
+    expect((await checkAdminLoginRateLimit('9.9.9.9')).allowed).toBe(true)
+  })
+
+  it('unblocks after the 15-minute window', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(0)
+    for (let i = 0; i < 5; i++) await checkAdminLoginRateLimit('8.8.8.8')
+    expect((await checkAdminLoginRateLimit('8.8.8.8')).allowed).toBe(false)
+    vi.setSystemTime(15 * 60_000 + 1)
+    expect((await checkAdminLoginRateLimit('8.8.8.8')).allowed).toBe(true)
   })
 })

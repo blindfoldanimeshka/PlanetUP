@@ -1,50 +1,80 @@
 services:
+  # Реверс-прокси: единая точка входа на :8080.
+  #   /            → site (SPA + API)
+  #   /storage/    → MinIO-бакет (same-origin, поэтому CSP img-src 'self' ок)
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - ./docker/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - site
+      - minio
+    restart: unless-stopped
+
   site:
     build:
       context: .
       dockerfile: Dockerfile.site
-    ports:
-      - "8080:3000"
     environment:
       NODE_ENV: production
       HOST: "0.0.0.0"
-      BLOB_DRIVER: local
-      BLOB_LOCAL_DIR: /app/uploads
-      BLOB_PUBLIC_PREFIX: /uploads
-      CMS_KEY_PREFIX: local
-      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL}
       PORT: "3000"
-      UPSTASH_REDIS_REST_URL: ${UPSTASH_REDIS_REST_URL}
-      UPSTASH_REDIS_REST_TOKEN: ${UPSTASH_REDIS_REST_TOKEN}
+      # MinIO — единственное хранилище (CMS state/*.json + фото cms/*)
+      MINIO_ENDPOINT: ${MINIO_ENDPOINT:-minio}
+      MINIO_PORT: ${MINIO_PORT:-9000}
+      MINIO_USE_SSL: ${MINIO_USE_SSL:-false}
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-planetup}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-planetup123}
+      MINIO_BUCKET: ${MINIO_BUCKET:-planetup}
+      # Полный публичный base ВКЛЮЧАЯ бакет (path-style): <origin>/<bucket>
+      MINIO_PUBLIC_URL: ${MINIO_PUBLIC_URL:-http://localhost:8080/storage/planetup}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       ADMIN_SESSION_SECRET: ${ADMIN_SESSION_SECRET}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
-      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID}
       RESEND_API_KEY: ${RESEND_API_KEY}
       NOTIFICATION_EMAIL: ${NOTIFICATION_EMAIL}
-    volumes:
-      - uploads:/app/uploads
     depends_on:
-      - bot
+      - minio
     restart: unless-stopped
 
-  bot:
-    build:
-      context: .
-      dockerfile: Dockerfile.bot
+  # S3-совместимое хранилище фото и CMS-состояния. API :9000 доступен только
+  # внутри сети (до него ходит nginx и сервисы); консоль вынесена на :9001 хоста.
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    ports:
+      - "9001:9001"
     environment:
-      NODE_ENV: production
-      BLOB_DRIVER: local
-      BLOB_LOCAL_DIR: /app/uploads
-      BLOB_PUBLIC_PREFIX: /uploads
-      CMS_KEY_PREFIX: local
-      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL}
-      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
-      UPSTASH_REDIS_REST_URL: ${UPSTASH_REDIS_REST_URL}
-      UPSTASH_REDIS_REST_TOKEN: ${UPSTASH_REDIS_REST_TOKEN}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-planetup}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-planetup123}
     volumes:
-      - uploads:/app/uploads
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
     restart: unless-stopped
+
+  # Одноразовый: ждёт MinIO и создаёт бакет + делает его публично читаемым.
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      - minio
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-planetup}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-planetup123}
+      MINIO_BUCKET: ${MINIO_BUCKET:-planetup}
+    entrypoint: >
+      /bin/sh -c "
+      until mc alias set local http://minio:9000 $$MINIO_ROOT_USER $$MINIO_ROOT_PASSWORD 2>/dev/null; do sleep 1; done;
+      mc mb --ignore-existing local/$$MINIO_BUCKET;
+      mc anonymous set download local/$$MINIO_BUCKET
+      "
+    restart: "no"
 
 volumes:
-  uploads:
+  minio_data:

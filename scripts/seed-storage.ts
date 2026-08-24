@@ -1,8 +1,8 @@
 /**
- * Seed script — migrates static content.ts into Redis.
- * Run once: npx tsx scripts/seed-redis.ts (or node after build).
+ * Seed script — writes static content.ts into the MinIO object store.
+ * Run once: npm run seed (or npx tsx scripts/seed-storage.ts).
  *
- * Non-destructive by default: if the content key already exists it is left
+ * Non-destructive by default: if the content object already exists it is left
  * untouched (so a re-run never clobbers live admin edits). Pass `--force` to
  * overwrite. Always refreshes the lightweight content manifest afterwards.
  */
@@ -28,7 +28,7 @@ function loadEnv() {
 loadEnv()
 
 async function main() {
-  const { setContent, addAdminChatId, getContent, refreshContentManifest } = await import(
+  const { setContent, getContent, refreshContentManifest } = await import(
     '../src/lib/storage.ts'
   )
   const { siteContent } = await import('../src/data/content.ts')
@@ -36,23 +36,15 @@ async function main() {
   const force = process.argv.includes('--force')
   const existing = await getContent()
   if (existing && !force) {
-    console.log('⚠️  Content already exists in Redis — skipped (use --force to overwrite).')
+    console.log('⚠️  Content already exists in the object store — skipped (use --force to overwrite).')
   } else {
     await setContent(siteContent)
-    console.log(`✅ Content ${existing && force ? 're-' : ''}seeded to Redis`)
+    console.log(`✅ Content ${existing && force ? 're-' : ''}seeded to the object store`)
   }
 
   // Keep the lightweight manifest in sync regardless of whether we wrote content.
   await refreshContentManifest()
   console.log('✅ Content manifest refreshed')
-
-  const adminChat = Number(process.env.TELEGRAM_CHAT_ID)
-  if (adminChat) {
-    await addAdminChatId(adminChat)
-    console.log(`✅ Admin chat ${adminChat} registered`)
-  } else {
-    console.log('⚠️  TELEGRAM_CHAT_ID not set — skip admin registration')
-  }
 }
 
 main().catch((err) => {
