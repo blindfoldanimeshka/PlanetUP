@@ -90,7 +90,6 @@ export function localApiPlugin(): Plugin {
       loadEnvLocal(server)
       const routes = [
         '/api/submit-form',
-        '/api/tg/webhook',
         '/api/content',
         '/api/submissions',
         '/api/admin/session',

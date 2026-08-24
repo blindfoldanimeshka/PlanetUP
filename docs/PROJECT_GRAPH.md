@@ -6,7 +6,7 @@
 
 ## 1. Проект и стек
 
-Сайт-визитка студии акробатики «Планета UP» + **две админки**: веб (`/admin`) и Telegram-бот.
+Сайт-визитка студии акробатики «Планета UP»: веб-админка `/admin` (CMS) + Telegram-бот (только уведомления о заявках).
 React 19 · Vite 8 · Tailwind 4 · TS strict · Framer Motion 13 · Radix/animate-ui.
 Бэкенд: Vercel Serverless (`api/*`) + Upstash Redis (контент/сессии/заявки) + Vercel Blob (фото).
 Тесты: Vitest, 2 проекта — `unit` (node, `*.test.ts`) и `dom` (jsdom, `*.test.tsx`). Всего 163 теста.
@@ -34,8 +34,7 @@ api/
 ├── content.ts            GET контент / PUT (админ): cmsDataSchema strict, MAX_BODY_SIZE=1MB
 ├── submissions.ts        заявки: GET/PATCH/DELETE (сессия)
 ├── submit-form.ts        публичная форма → Telegram + Resend; honeypot, rate limit
-├── upload.ts             POST base64{data,type} → @vercel/blob put() → {url}; сессия+CSRF; ≤4MB
-└── tg/{webhook,bot}.ts   бот: secret-header auth, state machine CRUD, фото от бота
+└── upload.ts             POST base64{data,type} → @vercel/blob put() → {url}; сессия+CSRF; ≤4MB
 src/
 ├── pages/Admin.tsx       ~1300 строк: логин, CRUD-редакторы всех секций, save, тосты
 ├── components/admin/     AdminSidebar, PhotoDropzones (загрузка/замена фото), toast(+Context)
@@ -48,12 +47,12 @@ src/
 │   ├── cmsNormalize.ts   merge дефолтов из src/data/content.ts при чтении
 │   ├── imageUpload.ts    compressImageToWebp → base64 POST /api/upload → url
 │   ├── imageCompress.ts  canvas downscale ≤1600px → webp(0.82)/jpeg fallback; source ≤25MB
-│   └── validation|botCmsGuard|escapeHtml|cmsSync|cn…
+│   └── validation|escapeHtml|cmsSync|cn…
 ├── api/cms.ts            getCmsData(): fetch /api/content → normalizeCmsData → fallback статика
 ├── types/cms.ts          CmsData и все сущности — договор Redis↔API↔фронт
 └── data/content.ts       статичный fallback-контент (используется и как дефолты normalize)
 tests/                    13 файлов; dom-проект: photo-dropzones, admin-toast
-scripts/                  seed-redis.ts, set-webhook.mjs, optimize-media.mjs, check-env-secrets.mjs
+scripts/                  seed-redis.ts, optimize-media.mjs, check-env-secrets.mjs
 vercel.json               CSP + security headers (!), SPA rewrite
 vite-plugin-local-api.ts  dev-мок api/* (локальный запуск без Vercel)
 ```
@@ -70,7 +69,7 @@ vite-plugin-local-api.ts  dev-мок api/* (локальный запуск бе
 
 **Ошибки UI:** всё через `useAdminToasts()` (toastContext) → стек справа сверху, role="alert", error 10s/success 5s.
 
-**Бот:** `Telegram → webhook.ts (secret header, ack 200 всегда) → bot.ts handleCommand/handleCallback/handleStatefulInput → storage.ts`. Поля правок — только из `botCmsGuard.EDIT_FIELD_ALLOWLIST`.
+**Бот (уведомления):** `submit-form.ts → Telegram sendMessage + Resend`. Chat-редактирование контента удалено; CMS — только веб-админка `/admin` (storage.ts).
 
 **Форма записи:** `BookingForm → POST /api/submit-form → Zod+honeypot+rate-limit(1/IP/мин) → Telegram sendMessage + Resend`.
 
@@ -78,12 +77,12 @@ vite-plugin-local-api.ts  dev-мок api/* (локальный запуск бе
 
 Серверные: `ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET` (≥16 симв! иначе логин заблокирован — уже ловили),
 `BLOB_READ_WRITE_TOKEN` + `BLOB_STORE_ID`, `UPSTASH_REDIS_REST_URL/TOKEN`,
-`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_WEBHOOK_SECRET`, `RESEND_API_KEY`, `NOTIFICATION_EMAIL`.
+`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `RESEND_API_KEY`, `NOTIFICATION_EMAIL`.
 Клиентские `VITE_*` запрещены политикой секретов (CI проверяет). Пример: `.env.example`.
 
 ## 6. Тесты
 
-unit(node): validation, submit-form, content-api, content, storage, submissions-api, tg-webhook, bot-security, admin-session-api, api-upload, image-compress.
+unit(node): validation, submit-form, content-api, content, storage, submissions-api, admin-session-api, api-upload, image-compress.
 dom(jsdom, setup-dom.ts): photo-dropzones (hover-gate регрессия), admin-toast (тосты).
 Моки: `vi.mock('../src/lib/storage.js')` — пути ОТ ФАЙЛА ТЕСТА, суффикс `.js`; фабрики `vi.hoisted`; env через `stubEnv`.
 
@@ -115,6 +114,6 @@ dom(jsdom, setup-dom.ts): photo-dropzones (hover-gate регрессия), admin
 | Фото-загрузка/отображение | `PhotoDropzones.tsx`, `imageUpload/imageCompress.ts`, `api/upload.ts`, CSP в vercel.json |
 | Auth/сессии/401 | `adminAuth.ts`, `api/admin/session.ts`, `imageUpload.ts` (CSRF key) |
 | Сохранение/валидация | `Admin.tsx:save/globalErrors`, `api/content.ts`, `cmsSchema.ts` |
-| Бот | `api/tg/webhook.ts`, `bot.ts`, `botCmsGuard.ts`, `storage.ts` |
+| Уведомления | `submit-form.ts` → Telegram/Resend; бот CMS удалён |
 | Redis | `storage.ts` (только он), ключи: `cms:content`, `tg:*`, `rate:*` |
 | Тосты/UX ошибок | `toastContext.ts`, `toast.tsx` |

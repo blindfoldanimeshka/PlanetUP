@@ -18,7 +18,7 @@ Replace the Google Sheets CMS with a static, version-controlled content module:
 ## Consequences
 
 **Positive:**
-- No external CMS credentials, API keys or webhook setup.
+- No external CMS credentials, API keys or webhook setup. (CMS — веб-админка `/admin`; Telegram-бот только шлёт уведомления о заявках через `submit-form`, без webhook и чат-редактирования.)
 - Content changes are tracked in Git, reviewable in PRs and reproducible across environments.
 - Build is faster because no network fetch happens at build time.
 - Offline builds and local previews work without network access.

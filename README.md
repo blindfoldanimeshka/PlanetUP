@@ -20,11 +20,11 @@
 
 | Фронтенд | Бэкенд | Админка |
 |-----------|--------|---------|
-| 🎨 Космический дизайн с анимациями | 📩 Запись на пробное занятие | 🤖 Telegram-бот для управления контентом |
+| 🎨 Космический дизайн с анимациями | 📩 Запись на пробное занятие | 🖥 Веб-админка `/admin` (CMS) |
 | 🖼 Интерактивная галерея (accordion) | 📲 Уведомления в Telegram | 📅 Редактирование расписания |
 | 📱 Адаптивный (mobile-first) | 📧 Email-копия через Resend | 💳 Управление абонементами |
 | ♿ Accessibility (a11y) | 🛡 Honeypot + rate limit | 👥 Управление командой тренеров |
-| ⚡ Статическая сборка (Vercel) | 🔒 Валидация (Zod) | 🖼 Загрузка фото |
+| ⚡ Статическая сборка (Vercel) | 🔒 Валидация (Zod) | 🖼 Загрузка фото через админку |
 
 ---
 
@@ -71,11 +71,8 @@ npm run dev
 ```
 PlanetUP/
 ├── api/                          # Vercel Serverless Functions
-│   ├── submit-form.ts            # Обработка формы записи → Telegram + Email
-│   ├── content.ts                # Публичный API контента (Redis)
-│   └── tg/
-│       ├── webhook.ts            # Webhook для Telegram-бота
-│       └── bot.ts                # Логика бота (команды, state machine)
+│   ├── submit-form.ts            # Обработка формы записи → Telegram + Email (уведомление)
+│   └── content.ts                # Публичный API контента (Redis)
 ├── src/
 │   ├── components/               # UI-компоненты
 │   │   ├── Hero.tsx              # Главный экран + форма записи
@@ -108,9 +105,8 @@ PlanetUP/
 │   └── index.css                 # Tailwind + анимации
 ├── public/media/                 # Оптимизированные медиа (WebP)
 ├── scripts/
-│   ├── seed-redis.ts             # Миграция контента в Redis
-│   ├── set-webhook.mjs           # Регистрация Telegram webhook
-│   └── telegram-test.mjs         # Тест Telegram API
+│   ├── seed-storage.ts           # Сид контента в MinIO
+│   └── telegram-test.mjs         # Тест Telegram API (уведомления)
 ├── tests/                        # Unit-тесты
 │   ├── submit-form.test.ts
 │   ├── validation.test.ts
@@ -133,7 +129,7 @@ PlanetUP/
 | **UI** | Radix UI (Dialog, Accordion, Tabs, DropdownMenu) |
 | **Forms** | react-hook-form + Zod |
 | **Backend** | Vercel Serverless Functions (Node.js) |
-| **Storage** | Upstash Redis (контент + сессии) |
+| **Storage** | MinIO — CMS-состояние (`state/*.json`) и фото (единое S3-хранилище) |
 | **Notifications** | Telegram Bot API + Resend (email) |
 | **CI/CD** | GitHub Actions + Vercel |
 | **Testing** | Vitest, Playwright |
@@ -145,7 +141,7 @@ PlanetUP/
 Создай `.env.local` из `.env.example`:
 
 ```env
-# Telegram (обязательно для уведомлений)
+# Telegram (бот уведомляет о новых заявках; нужны BOT_TOKEN + CHAT_ID)
 TELEGRAM_BOT_TOKEN=твой_токен_от_BotFather
 TELEGRAM_CHAT_ID=твой_chat_id
 
@@ -153,15 +149,10 @@ TELEGRAM_CHAT_ID=твой_chat_id
 RESEND_API_KEY=re_твой_ключ
 NOTIFICATION_EMAIL=admin@example.com
 
-# Upstash Redis (обязательно для бота + контента)
-UPSTASH_REDIS_REST_URL=https://your-redis.upstash.io
-UPSTASH_REDIS_REST_TOKEN=твой_токен
-
 # Admin-панель (/admin) — ТОЛЬКО сервер, высокая энтропия (16+ символов).
 # Не используйте префикс VITE_ — эти значения не должны попадать в браузер.
 ADMIN_PASSWORD=надёжный_пароль_админа
 ADMIN_SESSION_SECRET=случайный_секрет_для_подписи_сессий
-TELEGRAM_WEBHOOK_SECRET=случайный_секрет_для_заголовка_вебхука
 ```
 
 ### Где взять значения
@@ -171,50 +162,28 @@ TELEGRAM_WEBHOOK_SECRET=случайный_секрет_для_заголовк�
 | `TELEGRAM_BOT_TOKEN` | [@BotFather](https://t.me/BotFather) → `/newbot` |
 | `TELEGRAM_CHAT_ID` | Напиши боту `/start` → `https://api.telegram.org/bot<TOKEN>/getUpdates` |
 | `RESEND_API_KEY` | [resend.com](https://resend.com) → API Keys |
-| `UPSTASH_REDIS_REST_URL/TOKEN` | [Upstash Console](https://console.upstash.com) → твоя БД |
 
 ---
 
-## 🤖 Telegram-бот (админка)
+## 🤖 Telegram-бот (уведомления)
 
-Бот — универсальный инструмент для управления контентом сайта + приём заявок.
+Бот **только уведомляет** о новых заявках с формы записи — через `api/submit-form.ts`
+(отправляет сообщение в Telegram + дублирует email через Resend). Управление контентом
+сайта теперь целиком в веб-админке **`/admin`** (расписание, абонементы, команда, галерея,
+отзывы и т.д.).
 
 ### Настройка
 
 ```bash
-# 1. Сидни Redis (один раз)
-npx tsx scripts/seed-redis.ts
+# 1. Сидни Redis контентом (один раз)
+npm run seed
 
-# 2. Зарегистрируй webhook (нужен VPN)
-node scripts/set-webhook.mjs https://твой-домен.vercel.app
-
-# 3. Напиши боту /start
+# 2. Проверь отправку уведомлений (нужен VPN, чтобы достучаться до Telegram API)
+node scripts/telegram-test.mjs
 ```
 
-### Команды бота
-
-| Команда | Описание |
-|---------|----------|
-| `/start` | Главное меню (inline-кнопки) |
-| `/menu` | Показать главное меню |
-| `/help` | Список всех команд |
-| `/schedule` | Управление расписанием |
-| `/subscriptions` | Управление абонементами |
-| `/team` | Управление командой |
-| `/gallery` | Управление галереей |
-| `/life` | Управление жизнью коллектива |
-| `/reviews` | Управление отзывами |
-| `/contacts` | Редактирование контактов |
-
-### Архитектура бота
-
-```
-Telegram → /api/tg/webhook → bot.ts (commands + state machine)
-                                      ↓
-                              Redis (storage.ts)
-                                      ↓
-                              /api/content → Frontend
-```
+Бот не слушает входящие сообщения и не требует webhook — достаточно переменных
+`TELEGRAM_BOT_TOKEN` и `TELEGRAM_CHAT_ID` в окружении.
 
 ---
 
@@ -224,7 +193,6 @@ Telegram → /api/tg/webhook → bot.ts (commands + state machine)
 |----------|-------|----------|
 | `/api/submit-form` | `POST` | Запись на занятие → Telegram + Email |
 | `/api/content` | `GET` | Получить весь контент (Redis) |
-| `/api/tg/webhook` | `POST` | Webhook для Telegram-бота |
 
 ### Пример: отправка заявки
 
@@ -277,23 +245,21 @@ node scripts/telegram-test.mjs
 
 ## 📝 Управление контентом
 
-### Через Telegram-бота (рекомендуется)
-Все изменения видны сразу на сайте после сохранения в Redis.
+Контент редактируется в веб-админке **`/admin`** (рекомендуется) и сохраняется в Redis —
+изменения видны сразу после сохранения.
 
-### Локально (статичный fallback)
-Отредактируй `src/data/content.ts` и заренди:
+Локально (статичный fallback): отредактируй `src/data/content.ts` и заренди:
 ```bash
-npx tsx scripts/seed-redis.ts
+npm run seed
 ```
 
 ---
 
-## 🐳 Docker (сайт + бот в контейнерах)
+## 🐳 Docker (сайт в контейнерах)
 
 Проект можно поднять локально или на VPS целиком в Docker — фронтенд, API и
-Telegram-бот в отдельных контейнерах. Продакшен на Vercel при этом не трогается:
-код по умолчанию работает через Vercel Blob (`BLOB_DRIVER=vercel`), а в Docker
-включается локальное хранилище файлов (`BLOB_DRIVER=local`).
+хранилище фото в отдельных контейнерах. Продакшен на Vercel при этом не трогается:
+MinIO — единственное хранилище: фото (`cms/*`) и CMS-состояние (`state/*.json`) живут в бакете. Локально nginx отдаёт картинки same-origin через `/storage/` (CSP `img-src 'self'`), на Vercel проде — напрямую через публичный туннель/домен MinIO.
 
 ### Быстрый старт
 
@@ -303,17 +269,19 @@ npm run build
 
 # 2. Переменные окружения
 cp .env.docker.example .env.docker
-#    заполни TELEGRAM_BOT_TOKEN, UPSTASH_REDIS_REST_URL/TOKEN, ADMIN_PASSWORD, ...
+#    заполни TELEGRAM_BOT_TOKEN, ADMIN_PASSWORD, ADMIN_SESSION_SECRET, ...
 
-# 3. Сборка и запуск (сайт :8080, бот в фоне)
+# 3. Сборка и запуск (nginx :8080 → сайт + /storage/ → MinIO)
+#    MinIO и nginx поднимаются по умолчанию (см. BLOB_DRIVER=minio в .env.docker).
 docker compose --env-file .env.docker up --build
 ```
 
 - **site** — Express-адаптер поверх `api/*` (mount тех же Vercel-функций) + отдача
-  собранного SPA из `dist/`. Фото пишутся в общий volume `uploads` и отдаются по
-  `/uploads/...` (разрешено CSP `img-src 'self'`).
-- **bot** — long-polling режим (`server/bot-poll.ts`), переиспользует ту же логику
-  `bot.ts`. При старте снимает webhook, чтобы не было конфликта.
+  собранного SPA из `dist/`.
+- **nginx** — реверс-прокси на `:8080`: `/` → site, `/storage/` → MinIO-бакет.
+  Картинки отдаются same-origin, поэтому CSP `img-src 'self'` их пропускает.
+- **minio** — S3-совместимое хранилище фото (бакет `planetup`, публичный на чтение;
+  консоль — http://localhost:9001).
 
 Открой [http://localhost:8080](http://localhost:8080). Админка — `/admin`.
 
@@ -321,18 +289,25 @@ docker compose --env-file .env.docker up --build
 
 | Переменная | Назначение |
 |-----------|-----------|
-| `BLOB_DRIVER` | `local` (Docker) или `vercel` (по умолчанию, прод) |
 | `BLOB_LOCAL_DIR` | Каталог на диске (в volume), default `/app/uploads` |
 | `BLOB_PUBLIC_PREFIX` | Публичный префикс URL, default `/uploads` |
+| `MINIO_ENDPOINT` / `MINIO_PORT` | Хост/порт MinIO (в Docker — `minio` / `9000`, внутри сети; на Vercel — публичный туннель/домен, порт 443) |
+| `MINIO_USE_SSL` | TLS для клиента (`false` внутри Docker, `true` на VPS) |
+| `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` | Ключи доступа (в Docker совпадают с `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD`) |
+| `MINIO_BUCKET` | Бакет, default `planetup` |
+| `MINIO_PUBLIC_URL` | Полный публичный base картинок **включая бакет**: Docker — `http://localhost:8080/storage/planetup`; Vercel — `https://<minio-host>/planetup` |
 | `CMS_KEY_PREFIX` | Префикс ключей Redis для контента/заявок (`cms:content`). `local` изолирует инстанс от прод-контента в общем Redis |
 | `PUBLIC_BASE_URL` | Абсолютный origin в stored-URL картинок (`http://localhost:8080` для локально, `https://domain` для VPS). Без него — относительные `/uploads/...` |
-| `UPSTASH_REDIS_REST_URL/TOKEN` | Контент + сессии + состояние бота |
-| `TELEGRAM_BOT_TOKEN` | Нужен контейнеру `bot` (и `site` для webhook) |
+| `TELEGRAM_BOT_TOKEN` | Нужен `site` — уведомления о заявках в Telegram (submit-form) |
 | `ADMIN_PASSWORD` / `ADMIN_SESSION_SECRET` | Доступ к `/admin` |
 
 > ⚠️ При общем Redis с продакшеном обязательно ставь `CMS_KEY_PREFIX=local` и `PUBLIC_BASE_URL` —
 > иначе локальные загрузки перезапишут прод-контент относительными URL, которые на Vercel не откроются.
-> Для полноценного self-host'а на VPS подними отдельную БД Upstash и задай свои `UPSTASH_REDIS_REST_URL/TOKEN`.
+> Rate-limits (заявки ≥1/мин/IP и логин админки 5 попыток/15 мин) работают in-memory per-instance и сбрасываются при рестарте процесса.
+
+> 💡 В Docker картинки отдаются через nginx по пути `/storage/` — это **тот же origin**,
+> что и сайт, поэтому CSP `img-src 'self'` их пропускает и локально, и на VPS. Если вынесешь
+> MinIO на отдельный домен (без прокси), добавь его origin в `img-src` (прод — `https://…`).
 
 Остальные переменные — см. раздел «Переменные окружения» выше.
 
