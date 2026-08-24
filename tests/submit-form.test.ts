@@ -14,6 +14,13 @@ vi.mock('../src/lib/storage.js', () => ({
 
 import handler from '../api/submit-form.js'
 
+// Hermetic tests: the handler fire-and-forgets Telegram/Resend via global fetch.
+// Stub it so CI never touches real external services.
+vi.stubGlobal(
+  'fetch',
+  vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 })),
+)
+
 const validChildPayload = {
   formType: 'child',
   childName: 'Иван Иванов',
