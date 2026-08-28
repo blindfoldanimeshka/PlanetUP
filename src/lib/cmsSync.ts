@@ -10,7 +10,7 @@
  *  - `storage` event   -> other tabs (fallback for older browsers)
  *  - window CustomEvent -> same tab (e.g. admin + public in one SPA session)
  * Plus the public site also re-fetches on `visibilitychange` (tab refocus),
- * which also covers out-of-band changes (e.g. Telegram bot edits).
+ * which also covers out-of-band changes (e.g. /admin edits from another tab).
  */
 
 const STORAGE_KEY = 'planetup:cms-updated'

@@ -19,7 +19,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   if (req.method === 'DELETE') {
-    res.setHeader('Set-Cookie', clearSessionCookie(process.env.NODE_ENV === 'production'))
+    // `Secure` only when the browser's connection to the edge is HTTPS.
+    // Behind nginx/Cloudflare/TLS, X-Forwarded-Proto is `https`; over plain
+    // HTTP it is `http` and the cookie must NOT be Secure or the browser
+    // drops it (which silently breaks every authenticated request).
+    const secureTransport = req.headers['x-forwarded-proto'] === 'https'
+    res.setHeader('Set-Cookie', clearSessionCookie(secureTransport))
     return res.status(200).json({ ok: true })
   }
 
@@ -50,6 +55,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   } catch (err) {
     console.warn('[admin-auth] failed to reset login rate limit:', err instanceof Error ? err.message : err)
   }
-  res.setHeader('Set-Cookie', createSessionCookie(session.token, process.env.NODE_ENV === 'production'))
+  const secureTransport = req.headers['x-forwarded-proto'] === 'https'
+  res.setHeader('Set-Cookie', createSessionCookie(session.token, secureTransport))
   return res.status(200).json({ csrfToken: session.csrfToken })
 }

@@ -114,7 +114,7 @@ export const adultBookingSchema = z.object({
   previousSportExperience: cleanedString(MAX_TEXT_LENGTH).optional(),
   phone: phoneSchema,
   injuries: cleanedString(MAX_TEXT_LENGTH).optional(),
-  injuriesConsent: z.boolean(),
+  injuriesConsent: z.boolean().optional(),
   source: sourceSchema,
   consent: consentSchema,
   honeypot: z.string().optional(),

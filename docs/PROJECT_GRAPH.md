@@ -6,7 +6,7 @@
 
 ## 1. Проект и стек
 
-Сайт-визитка студии акробатики «Планета UP»: веб-админка `/admin` (CMS) + Telegram-бот (только уведомления о заявках).
+Сайт-визитка студии акробатики «Планета UP»: веб-админка `/admin` (CMS) + email-уведомления о заявках (Resend).
 React 19 · Vite 8 · Tailwind 4 · TS strict · Framer Motion 13 · Radix/animate-ui.
 Бэкенд: Vercel Serverless (`api/*`) + Upstash Redis (контент/сессии/заявки) + Vercel Blob (фото).
 Тесты: Vitest, 2 проекта — `unit` (node, `*.test.ts`) и `dom` (jsdom, `*.test.tsx`). Всего 163 теста.
@@ -33,7 +33,7 @@ api/
 ├── admin/session.ts      POST/GET/DELETE /api/admin/session — логин, HMAC-cookie, CSRF
 ├── content.ts            GET контент / PUT (админ): cmsDataSchema strict, MAX_BODY_SIZE=1MB
 ├── submissions.ts        заявки: GET/PATCH/DELETE (сессия)
-├── submit-form.ts        публичная форма → Telegram + Resend; honeypot, rate limit
+├── submit-form.ts        публичная форма → Resend (email); honeypot, rate limit
 └── upload.ts             POST base64{data,type} → @vercel/blob put() → {url}; сессия+CSRF; ≤4MB
 src/
 ├── pages/Admin.tsx       ~1300 строк: логин, CRUD-редакторы всех секций, save, тосты
@@ -69,15 +69,15 @@ vite-plugin-local-api.ts  dev-мок api/* (локальный запуск бе
 
 **Ошибки UI:** всё через `useAdminToasts()` (toastContext) → стек справа сверху, role="alert", error 10s/success 5s.
 
-**Бот (уведомления):** `submit-form.ts → Telegram sendMessage + Resend`. Chat-редактирование контента удалено; CMS — только веб-админка `/admin` (storage.ts).
+**Уведомления:** `submit-form.ts → Resend (email)`. CMS — только веб-админка `/admin` (storage.ts).
 
-**Форма записи:** `BookingForm → POST /api/submit-form → Zod+honeypot+rate-limit(1/IP/мин) → Telegram sendMessage + Resend`.
+**Форма записи:** `BookingForm → POST /api/submit-form → Zod+honeypot+rate-limit(1/IP/мин) → Resend (email)`.
 
 ## 5. Env-контракт
 
 Серверные: `ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET` (≥16 симв! иначе логин заблокирован — уже ловили),
 `BLOB_READ_WRITE_TOKEN` + `BLOB_STORE_ID`, `UPSTASH_REDIS_REST_URL/TOKEN`,
-`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `RESEND_API_KEY`, `NOTIFICATION_EMAIL`.
+`RESEND_API_KEY`, `NOTIFICATION_EMAIL`.
 Клиентские `VITE_*` запрещены политикой секретов (CI проверяет). Пример: `.env.example`.
 
 ## 6. Тесты
@@ -114,6 +114,6 @@ dom(jsdom, setup-dom.ts): photo-dropzones (hover-gate регрессия), admin
 | Фото-загрузка/отображение | `PhotoDropzones.tsx`, `imageUpload/imageCompress.ts`, `api/upload.ts`, CSP в vercel.json |
 | Auth/сессии/401 | `adminAuth.ts`, `api/admin/session.ts`, `imageUpload.ts` (CSRF key) |
 | Сохранение/валидация | `Admin.tsx:save/globalErrors`, `api/content.ts`, `cmsSchema.ts` |
-| Уведомления | `submit-form.ts` → Telegram/Resend; бот CMS удалён |
+| Уведомления | `submit-form.ts` → Resend (email) |
 | Redis | `storage.ts` (только он), ключи: `cms:content`, `tg:*`, `rate:*` |
 | Тосты/UX ошибок | `toastContext.ts`, `toast.tsx` |

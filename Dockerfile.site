@@ -18,6 +18,10 @@ COPY dist ./dist
 COPY server ./server
 COPY api ./api
 COPY src ./src
+# scripts/ (e.g. seed-storage.ts) are needed at runtime for `npm run seed`
+# inside the container — without this the seed step fails with
+# "Cannot find module '/app/scripts/seed-storage.ts'".
+COPY scripts ./scripts
 
 EXPOSE 3000
 CMD ["npm", "run", "start:site"]

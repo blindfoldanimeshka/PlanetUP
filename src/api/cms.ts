@@ -4,7 +4,7 @@ import { normalizeCmsData } from '@/lib/cmsNormalize'
 
 /**
  * Fetch CMS content. In production, reads from Redis (admin-editable via
- * the /admin panel and Telegram bot). Falls back to static content.ts if
+ * the /admin panel). Falls back to static content.ts if
  * the API is unavailable (e.g. local dev without Redis).
  *
  * The result is always normalized over the static defaults so blobs saved

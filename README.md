@@ -21,7 +21,7 @@
 | Фронтенд | Бэкенд | Админка |
 |-----------|--------|---------|
 | 🎨 Космический дизайн с анимациями | 📩 Запись на пробное занятие | 🖥 Веб-админка `/admin` (CMS) |
-| 🖼 Интерактивная галерея (accordion) | 📲 Уведомления в Telegram | 📅 Редактирование расписания |
+| 🖼 Интерактивная галерея (accordion) | 📲 Email-уведомления (Resend) | 📅 Редактирование расписания |
 | 📱 Адаптивный (mobile-first) | 📧 Email-копия через Resend | 💳 Управление абонементами |
 | ♿ Accessibility (a11y) | 🛡 Honeypot + rate limit | 👥 Управление командой тренеров |
 | ⚡ Статическая сборка (Vercel) | 🔒 Валидация (Zod) | 🖼 Загрузка фото через админку |
@@ -71,7 +71,7 @@ npm run dev
 ```
 PlanetUP/
 ├── api/                          # Vercel Serverless Functions
-│   ├── submit-form.ts            # Обработка формы записи → Telegram + Email (уведомление)
+│   ├── submit-form.ts            # Обработка формы записи → Email (уведомление)
 │   └── content.ts                # Публичный API контента (Redis)
 ├── src/
 │   ├── components/               # UI-компоненты
@@ -105,8 +105,8 @@ PlanetUP/
 │   └── index.css                 # Tailwind + анимации
 ├── public/media/                 # Оптимизированные медиа (WebP)
 ├── scripts/
-│   ├── seed-storage.ts           # Сид контента в MinIO
-│   └── telegram-test.mjs         # Тест Telegram API (уведомления)
+│   └── seed-storage.ts           # Сид контента в MinIO
+├── deprecated/                   # Устаревшее (архив Telegram-бот кода)
 ├── tests/                        # Unit-тесты
 │   ├── submit-form.test.ts
 │   ├── validation.test.ts
@@ -130,7 +130,7 @@ PlanetUP/
 | **Forms** | react-hook-form + Zod |
 | **Backend** | Vercel Serverless Functions (Node.js) |
 | **Storage** | MinIO — CMS-состояние (`state/*.json`) и фото (единое S3-хранилище) |
-| **Notifications** | Telegram Bot API + Resend (email) |
+| **Notifications** | Resend (email) |
 | **CI/CD** | GitHub Actions + Vercel |
 | **Testing** | Vitest, Playwright |
 
@@ -141,10 +141,6 @@ PlanetUP/
 Создай `.env.local` из `.env.example`:
 
 ```env
-# Telegram (бот уведомляет о новых заявках; нужны BOT_TOKEN + CHAT_ID)
-TELEGRAM_BOT_TOKEN=твой_токен_от_BotFather
-TELEGRAM_CHAT_ID=твой_chat_id
-
 # Email через Resend (опционально)
 RESEND_API_KEY=re_твой_ключ
 NOTIFICATION_EMAIL=admin@example.com
@@ -159,31 +155,27 @@ ADMIN_SESSION_SECRET=случайный_секрет_для_подписи_се�
 
 | Переменная | Источник |
 |-----------|----------|
-| `TELEGRAM_BOT_TOKEN` | [@BotFather](https://t.me/BotFather) → `/newbot` |
-| `TELEGRAM_CHAT_ID` | Напиши боту `/start` → `https://api.telegram.org/bot<TOKEN>/getUpdates` |
 | `RESEND_API_KEY` | [resend.com](https://resend.com) → API Keys |
 
 ---
 
-## 🤖 Telegram-бот (уведомления)
+## 📧 Уведомления о заявках (Email)
 
-Бот **только уведомляет** о новых заявках с формы записи — через `api/submit-form.ts`
-(отправляет сообщение в Telegram + дублирует email через Resend). Управление контентом
-сайта теперь целиком в веб-админке **`/admin`** (расписание, абонементы, команда, галерея,
-отзывы и т.д.).
+О новых заявках с формы записи администраторам приходит **email через Resend** — через
+`api/submit-form.ts`. Письма отправляются на `NOTIFICATION_EMAIL` (из переменных окружения).
+Управление контентом сайта целиком в веб-админке **`/admin`** (расписание, абонементы,
+команда, галерея, отзывы и т.д.).
 
 ### Настройка
 
 ```bash
-# 1. Сидни Redis контентом (один раз)
+# 1. Сидни контент в MinIO (один раз)
 npm run seed
-
-# 2. Проверь отправку уведомлений (нужен VPN, чтобы достучаться до Telegram API)
-node scripts/telegram-test.mjs
 ```
 
-Бот не слушает входящие сообщения и не требует webhook — достаточно переменных
-`TELEGRAM_BOT_TOKEN` и `TELEGRAM_CHAT_ID` в окружении.
+Для отправки писем укажи в окружении `RESEND_API_KEY` и `NOTIFICATION_EMAIL`.
+(Telegram-бот удалён — API Telegram недоступен из РФ и вызывал таймаут заявок; код архивирован в `deprecated/`.)
+
 
 ---
 
@@ -191,7 +183,7 @@ node scripts/telegram-test.mjs
 
 | Endpoint | Метод | Описание |
 |----------|-------|----------|
-| `/api/submit-form` | `POST` | Запись на занятие → Telegram + Email |
+| `/api/submit-form` | `POST` | Запись на занятие → Email (Resend) |
 | `/api/content` | `GET` | Получить весь контент (Redis) |
 
 ### Пример: отправка заявки
@@ -220,12 +212,9 @@ Content-Type: application/json
 ```bash
 # Unit-тесты
 npm run test
-
-# Тест Telegram API (нужен VPN)
-node scripts/telegram-test.mjs
 ```
 
-Тесты покрывают: валидацию формы, rate limiting, honeypot, форматирование сообщений.
+Тесты покрывают: валидацию формы, rate limiting, honeypot, отправку уведомлений.
 
 ---
 
@@ -269,7 +258,7 @@ npm run build
 
 # 2. Переменные окружения
 cp .env.docker.example .env.docker
-#    заполни TELEGRAM_BOT_TOKEN, ADMIN_PASSWORD, ADMIN_SESSION_SECRET, ...
+#    заполни RESEND_API_KEY, ADMIN_PASSWORD, ADMIN_SESSION_SECRET, ...
 
 # 3. Сборка и запуск (nginx :8080 → сайт + /storage/ → MinIO)
 #    MinIO и nginx поднимаются по умолчанию (см. BLOB_DRIVER=minio в .env.docker).
@@ -298,7 +287,6 @@ docker compose --env-file .env.docker up --build
 | `MINIO_PUBLIC_URL` | Полный публичный base картинок **включая бакет**: Docker — `http://localhost:8080/storage/planetup`; Vercel — `https://<minio-host>/planetup` |
 | `CMS_KEY_PREFIX` | Префикс ключей Redis для контента/заявок (`cms:content`). `local` изолирует инстанс от прод-контента в общем Redis |
 | `PUBLIC_BASE_URL` | Абсолютный origin в stored-URL картинок (`http://localhost:8080` для локально, `https://domain` для VPS). Без него — относительные `/uploads/...` |
-| `TELEGRAM_BOT_TOKEN` | Нужен `site` — уведомления о заявках в Telegram (submit-form) |
 | `ADMIN_PASSWORD` / `ADMIN_SESSION_SECRET` | Доступ к `/admin` |
 
 > ⚠️ При общем Redis с продакшеном обязательно ставь `CMS_KEY_PREFIX=local` и `PUBLIC_BASE_URL` —

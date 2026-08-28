@@ -6,7 +6,7 @@ import { cmsDataSchema, MAX_BODY_SIZE } from '../src/lib/cmsSchema.js'
 
 /**
  * Public API — returns the full CMS content from Redis.
- * Frontend fetches this on load so admin edits via Telegram are reflected live.
+ * Frontend fetches this on load so admin edits via /admin are reflected live.
  *
  * PUT — admin write. Requires a valid HttpOnly admin session cookie
  * (issued by POST /api/admin/session) plus a matching `x-csrf-token` header.

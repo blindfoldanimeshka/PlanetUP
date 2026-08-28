@@ -60,17 +60,19 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
-  // Static assets: stale-while-revalidate.
+  // Static assets: stale-while-revalidate. IMPORTANT: always resolve to a
+  // Response (never a rejected promise) so a failed fetch (404 image, offline)
+  // cannot throw "Failed to convert value to 'Response'" and kill the SW.
   event.respondWith(
     caches.match(request).then((cached) => {
-      const network = fetch(request)
+      if (cached) return cached
+      return fetch(request)
         .then((res) => {
           const copy = res.clone()
           caches.open(CACHE).then((c) => c.put(request, copy))
           return res
         })
-        .catch(() => cached)
-      return cached || network
+        .catch(() => new Response('', { status: 504, statusText: 'offline' }))
     }),
   )
 })

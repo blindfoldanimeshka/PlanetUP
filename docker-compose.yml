@@ -1,17 +1,27 @@
+# Общий конфиг логирования: Docker json-file с ротацией (максимум 3 файла по 10 МБ),
+# чтобы логи (включая JSON-логи MinIO) не разрастались и не забивали диск.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
-  # Реверс-прокси: единая точка входа на :8080.
+  # Реверс-прокси: единая точка входа на :80 (на VPS/проде).
+  # Локально можно поднять на :8080 через NGINX_HTTP_PORT=8080.
   #   /            → site (SPA + API)
   #   /storage/    → MinIO-бакет (same-origin, поэтому CSP img-src 'self' ок)
   nginx:
     image: nginx:alpine
     ports:
-      - "8080:80"
+      - "${NGINX_HTTP_PORT:-80}:80"
     volumes:
       - ./docker/nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on:
       - site
       - minio
     restart: unless-stopped
+    logging: *default-logging
 
   site:
     build:
@@ -29,16 +39,15 @@ services:
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-planetup123}
       MINIO_BUCKET: ${MINIO_BUCKET:-planetup}
       # Полный публичный base ВКЛЮЧАЯ бакет (path-style): <origin>/<bucket>
-      MINIO_PUBLIC_URL: ${MINIO_PUBLIC_URL:-http://localhost:8080/storage/planetup}
+      MINIO_PUBLIC_URL: ${MINIO_PUBLIC_URL:-http://localhost:80/storage/planetup}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       ADMIN_SESSION_SECRET: ${ADMIN_SESSION_SECRET}
-      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
-      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID}
       RESEND_API_KEY: ${RESEND_API_KEY}
       NOTIFICATION_EMAIL: ${NOTIFICATION_EMAIL}
     depends_on:
       - minio
     restart: unless-stopped
+    logging: *default-logging
 
   # S3-совместимое хранилище фото и CMS-состояния. API :9000 доступен только
   # внутри сети (до него ходит nginx и сервисы); консоль вынесена на :9001 хоста.
@@ -58,6 +67,7 @@ services:
       timeout: 5s
       retries: 10
     restart: unless-stopped
+    logging: *default-logging
 
   # Одноразовый: ждёт MinIO и создаёт бакет + делает его публично читаемым.
   minio-init:

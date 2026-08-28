@@ -8,7 +8,7 @@ All 10 content sections live on one scrollable homepage. Header contains anchor 
 ## Booking & Notifications
 
 **Trial booking form submission**  
-All form submissions go to Telegram bot (primary, instant) + email copy (backup, archive). No Google Sheets integration.
+All form submissions go to email (Resend) only. No Telegram, no Google Sheets integration.
 
 **Single booking flow**  
 All CTAs across the site («Записаться», «Купить») lead to the same application form. The form has a pre-filled «interest» field indicating the source (specific group, subscription, or general inquiry). No separate purchase flow — all conversions are lead captures, actual payment happens offline at the studio.

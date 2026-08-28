@@ -1,7 +1,7 @@
 # CLAUDE.md — PlanetUP
 
 Сайт студии акробатики «Планета UP»: React 19 + Vite 8 SPA + Vercel Serverless + Upstash Redis + Vercel Blob.
-Две админки: веб `/admin` и Telegram-бот. Деплой: push в `main` → Vercel (CI: lint+test+build).
+Админка: веб `/admin`. Уведомления о заявках — Email (Resend). Деплой: push в `main` → Vercel (CI: lint+test+build).
 
 **Навигация**: `CONTEXT.md` (глоссарий) → `docs/PROJECT_GRAPH.md` (полная карта: потоки, файлы, тесты, грабли, долг). ADR — `docs/adr/`. Правила агентов — `AGENTS.md`.
 
