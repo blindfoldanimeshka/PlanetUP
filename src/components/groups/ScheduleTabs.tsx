@@ -11,12 +11,19 @@ export function ScheduleTabs({ groups, emptyText = 'Нет занятий в э�
   const [activeDay, setActiveDay] = useState<string>('Пн')
 
   const scheduleByDay = useMemo(() => {
+    const startMin = (value: string): number => {
+      const m = /^(\d{1,2}):(\d{2})/.exec(value)
+      return m ? Number(m[1]) * 60 + Number(m[2]) : Number.POSITIVE_INFINITY
+    }
     const map: Record<string, (ScheduleItem & { groupName: string })[]> = {}
     for (const g of groups) {
       for (const s of g.schedule) {
         if (!map[s.day]) map[s.day] = []
         map[s.day].push({ ...s, groupName: g.name })
       }
+    }
+    for (const day of Object.keys(map)) {
+      map[day].sort((a, b) => startMin(a.time) - startMin(b.time))
     }
     return map
   }, [groups])
@@ -70,7 +77,7 @@ export function ScheduleTabs({ groups, emptyText = 'Нет занятий в э�
                           <span className="text-sm font-semibold text-min-text">{item.time}</span>
                           <span className="ml-3 text-xs text-min-muted">{item.note}</span>
                         </div>
-                        <span className="text-xs text-min-accent">{item.groupName}</span>
+                        <span className="text-xs text-white">{item.groupName}</span>
                       </li>
                     ))}
                   </ul>

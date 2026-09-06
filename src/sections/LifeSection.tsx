@@ -10,6 +10,18 @@ import { Card } from '@/components/ui/Card'
 import { SectionHeading } from '@/components/scrollytelling/SectionHeading'
 import { CalendarDaysIcon } from 'lucide-animated'
 
+function formatLifeDate(date: string): string {
+  const parsed = new Date(date)
+  if (!Number.isNaN(parsed.getTime())) {
+    return parsed.toLocaleDateString('ru-RU', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    })
+  }
+  return date.trim()
+}
+
 function LifePostCard({ post }: { post: LifePost }) {
   const [expanded, setExpanded] = useState(false)
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
@@ -57,11 +69,7 @@ function LifePostCard({ post }: { post: LifePost }) {
             <div>
               <h3 className="text-lg font-semibold text-min-text">{post.title}</h3>
               <time className="text-xs text-min-muted" dateTime={post.date}>
-                {new Date(post.date).toLocaleDateString('ru-RU', {
-                  day: 'numeric',
-                  month: 'long',
-                  year: 'numeric',
-                })}
+                {formatLifeDate(post.date)}
               </time>
             </div>
             <p className="text-sm leading-relaxed text-min-muted">{post.text}</p>

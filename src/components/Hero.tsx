@@ -34,7 +34,7 @@ export function Hero({ cms }: { cms?: CmsData | null }) {
   const title = cms?.settings.hero.title ?? staticTitle
     const subtitle =
     cms?.settings.hero.subtitle ??
-    'Занятия для взрослых и детей в Долгопрудном. Запишитесь на пробное занятие.'
+    'Занятия для взрослых и детей в Долгопрудном: акробатика, развивающая гимнастика, ОФП, растяжка, постановка номеров.'
   const reduced = useReducedMotion()
   const [showForm, setShowForm] = useState(false)
 
