@@ -40,6 +40,8 @@ export interface Group {
   schedule: ScheduleItem[]
   description: string
   photoUrl: string
+  /** Client-side display order within the site's category (adults/kids). */
+  sortOrder: number
   /** Small preview variant of `photoUrl`; absent on legacy items. */
   photoThumbUrl?: string
 }
@@ -58,6 +60,8 @@ export interface Testimonial {
   photoUrl?: string
   /** Small preview variant of `photoUrl`; absent on legacy items. */
   photoThumbUrl?: string
+  /** Client-side display order. */
+  sortOrder: number
 }
 
 export interface LifePost {

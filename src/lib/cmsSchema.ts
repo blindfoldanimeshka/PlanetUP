@@ -54,6 +54,7 @@ const groupSchema = z
     description: z.string(),
     photoUrl: z.string(),
     photoThumbUrl: z.string().optional(),
+    sortOrder: z.number(),
   })
   .strict()
 
@@ -73,6 +74,7 @@ const testimonialSchema = z
     text: z.string(),
     photoUrl: z.string().optional(),
     photoThumbUrl: z.string().optional(),
+    sortOrder: z.number(),
   })
   .strict()
 

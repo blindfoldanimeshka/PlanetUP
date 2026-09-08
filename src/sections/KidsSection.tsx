@@ -7,7 +7,9 @@ import { SectionHeading } from '@/components/scrollytelling/SectionHeading'
 import { HeartIcon } from 'lucide-animated'
 
 export function KidsSection({ cms, variant }: { cms: CmsData; variant?: SectionVariant }) {
-  const kidsGroups = cms.groups.filter((g) => g.category === 'kids')
+  const kidsGroups = [...cms.groups]
+    .filter((g) => g.category === 'kids')
+    .sort((a, b) => a.sortOrder - b.sortOrder)
   if (kidsGroups.length === 0) return null
 
   return (

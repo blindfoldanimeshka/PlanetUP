@@ -116,6 +116,7 @@ export const SECTIONS: SectionDef[] = [
       description: '',
       photoUrl: '',
       schedule: [] as ScheduleItem[],
+      sortOrder: 0,
     }),
     fields: [
       { key: 'name', label: 'Название', kind: 'text', required: true },
@@ -124,6 +125,7 @@ export const SECTIONS: SectionDef[] = [
       { key: 'description', label: 'Описание', kind: 'textarea', required: true },
       { key: 'photoUrl', label: 'Фото', kind: 'image', required: true, thumbKey: 'photoThumbUrl' },
       { key: 'schedule', label: 'Расписание', kind: 'schedule' },
+      { key: 'sortOrder', label: 'Порядок показа', kind: 'number', required: true },
     ],
   },
   {
@@ -139,11 +141,12 @@ export const SECTIONS: SectionDef[] = [
   {
     key: 'testimonials',
     title: 'Отзывы',
-    blank: () => ({ id: `new-${Date.now()}`, name: '', text: '', photoUrl: '' }),
+    blank: () => ({ id: `new-${Date.now()}`, name: '', text: '', photoUrl: '', sortOrder: 0 }),
     fields: [
       { key: 'name', label: 'Имя', kind: 'text', required: true },
       { key: 'text', label: 'Текст отзыва', kind: 'textarea', required: true },
       { key: 'photoUrl', label: 'Фото', kind: 'image', thumbKey: 'photoThumbUrl' },
+      { key: 'sortOrder', label: 'Порядок показа', kind: 'number', required: true },
     ],
   },
   {

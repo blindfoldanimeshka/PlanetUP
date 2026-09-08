@@ -7,7 +7,9 @@ import { SectionHeading } from '@/components/scrollytelling/SectionHeading'
 import { UsersIcon } from 'lucide-animated'
 
 export function AdultsSection({ cms, variant }: { cms: CmsData; variant?: SectionVariant }) {
-  const adultsGroups = cms.groups.filter((g) => g.category === 'adults')
+  const adultsGroups = [...cms.groups]
+    .filter((g) => g.category === 'adults')
+    .sort((a, b) => a.sortOrder - b.sortOrder)
   if (adultsGroups.length === 0) return null
 
   return (
