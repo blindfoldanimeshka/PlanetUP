@@ -3,6 +3,7 @@ import { getContent, setContent, getContentManifest, refreshContentManifest } fr
 import { buildContentManifest } from '../src/lib/contentManifest.js'
 import { hasValidAdminSession } from '../src/lib/adminAuth.js'
 import { cmsDataSchema, MAX_BODY_SIZE } from '../src/lib/cmsSchema.js'
+import { fillMissingSortOrders } from '../src/lib/cmsNormalize.js'
 
 /**
  * Public API — returns the full CMS content from Redis.
@@ -44,7 +45,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(413).json({ error: 'Request too large' })
       }
 
-      const parsed = cmsDataSchema.safeParse(req.body)
+      const parsed = cmsDataSchema.safeParse(fillMissingSortOrders(req.body))
       if (!parsed.success) {
         return res.status(400).json({ error: 'Invalid content data' })
       }

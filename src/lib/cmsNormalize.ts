@@ -1,5 +1,30 @@
-import type { CmsData, SiteSettings, SiteTexts } from '../types/cms.js'
+import type { CmsData, OrderableSection, SiteSettings, SiteTexts } from '../types/cms.js'
 import { siteContent } from '../data/content.js'
+
+const ORDERABLE_SECTIONS = ['subscriptions', 'groups', 'faq', 'testimonials', 'gallery'] as const
+
+function fillSortOrders(arr: OrderableSection[]): OrderableSection[] {
+  return arr.map((item, i) =>
+    typeof item.sortOrder === 'number' ? item : { ...item, sortOrder: i + 1 },
+  )
+}
+
+/**
+ * Fill a raw CMS blob with the missing per-item `sortOrder` index.
+ *
+ * Blobs saved before the «Порядок показа» revision have no `sortOrder` on
+ * OrderableSection items; the strict schema rejects them on save (http 400).
+ * Filling by array index keeps the stored relative order and makes both the
+ * admin editor and the PUT endpoint accept such blobs again.
+ */
+export function fillMissingSortOrders(stored: Partial<CmsData>): Partial<CmsData> {
+  const out = stored as Record<string, unknown>
+  for (const key of ORDERABLE_SECTIONS) {
+    const arr = out[key]
+    if (Array.isArray(arr)) out[key] = fillSortOrders(arr as OrderableSection[])
+  }
+  return out as Partial<CmsData>
+}
 
 /**
  * Fill missing CMS fields with the static defaults.
@@ -17,7 +42,7 @@ export function normalizeCmsData(stored: unknown): CmsData {
   const settings: Partial<SiteSettings> = raw.settings ?? {}
   const texts: Partial<SiteTexts> = raw.texts ?? {}
 
-  return {
+  return fillMissingSortOrders({
     trainers: raw.trainers ?? siteContent.trainers,
     subscriptions: raw.subscriptions ?? siteContent.subscriptions,
     groups: raw.groups ?? siteContent.groups,
@@ -44,5 +69,5 @@ export function normalizeCmsData(stored: unknown): CmsData {
       scheduleEmptyDay: texts.scheduleEmptyDay ?? siteContent.texts.scheduleEmptyDay,
       footerTagline: texts.footerTagline ?? siteContent.texts.footerTagline,
     },
-  }
+  }) as CmsData
 }

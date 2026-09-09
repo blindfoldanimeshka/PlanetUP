@@ -1,4 +1,4 @@
-import type { CmsData } from '@/types/cms'
+import type { CmsData } from '../types/cms.js'
 
 const phone = '+7 (962) 908-05-54'
 const phoneHref = 'tel:+79629080554'

@@ -89,6 +89,9 @@ export interface GalleryItem {
   sortOrder: number
 }
 
+/** Any CMS collection whose items carry a `sortOrder`; used by normalization. */
+export type OrderableSection = Subscription | Group | FaqItem | Testimonial | GalleryItem
+
 /** «Наши особенности» — numbered feature card on the overview section. */
 export interface FeatureItem {
   id: string
