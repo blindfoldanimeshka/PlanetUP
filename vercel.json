@@ -18,6 +18,8 @@
     }
   ],
   "rewrites": [
+    { "source": "/payment", "destination": "/api/payment" },
+    { "source": "/oferta", "destination": "/api/oferta" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
