@@ -31,6 +31,10 @@ export const DEFAULT_NAV_TEXTS: NavTexts = {
 /**
  * Anchor targets are structural (must match section ids); only the visible
  * labels come from the CMS (`cms.texts.nav`).
+ *
+ * «Инфо» кроме якорей ведёт на серверные страницы оплаты и документов:
+ * это реальные маршруты (`/payment`, `/oferta`, `/soglasie`), а не якоря,
+ * поэтому подписи у них фиксированные — их не редактируют из CMS.
  */
 export function buildNavItems(t: NavTexts): NavItem[] {
   return [
@@ -57,6 +61,9 @@ export function buildNavItems(t: NavTexts): NavItem[] {
         { href: '#reviews', label: t.reviews },
         { href: '#faq', label: t.faq },
         { href: '#contacts', label: t.contacts },
+        { href: '/payment', label: 'Оплата' },
+        { href: '/oferta', label: 'Оферта' },
+        { href: '/soglasie', label: 'Согласие' },
       ],
     },
   ]
