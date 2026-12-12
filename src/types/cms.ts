@@ -193,4 +193,11 @@ export interface CmsData {
   features: FeatureItem[]
   settings: SiteSettings
   texts: SiteTexts
+  /** Юридические документы, редактируемые в админке (markdown). */
+  legal?: LegalTexts
+}
+
+export interface LegalTexts {
+  offerMarkdown?: string
+  consentMarkdown?: string
 }

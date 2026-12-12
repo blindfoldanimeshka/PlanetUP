@@ -43,7 +43,17 @@ async function handleApiRoute(
 
     // VercelRequest-compatible
     const nodeReq = req as any
-    nodeReq.body = rawBody ? JSON.parse(rawBody) : {}
+    // Тело читаем у всех маршрутов, но не падаем на не-JSON POST:
+    // страницы (GET) вообще приходят без тела.
+    if (rawBody) {
+      try {
+        nodeReq.body = JSON.parse(rawBody)
+      } catch {
+        nodeReq.body = rawBody
+      }
+    } else {
+      nodeReq.body = {}
+    }
     nodeReq.query = Object.fromEntries(
       new URL(req.url ?? '', 'http://localhost').searchParams
     )
@@ -93,10 +103,25 @@ export function localApiPlugin(): Plugin {
         '/api/content',
         '/api/submissions',
         '/api/admin/session',
+        '/api/legal',
       ]
       for (const route of routes) {
         server.middlewares.use(route, (req, res) =>
           handleApiRoute(server, route, req, res)
+        )
+      }
+
+      // Server-rendered pages (same handlers Vercel mounts via vercel.json
+      // rewrites) so `/payment` and `/oferta` can be checked in `npm run dev`
+      // long before a docker/compose cycle.
+      const pageRoutes: Array<[publicPath: string, modulePath: string]> = [
+        ['/payment', '/api/payment'],
+        ['/oferta', '/api/oferta'],
+        ['/soglasie', '/api/consent'],
+      ]
+      for (const [publicPath, modulePath] of pageRoutes) {
+        server.middlewares.use(publicPath, (req, res) =>
+          handleApiRoute(server, modulePath, req, res)
         )
       }
     },

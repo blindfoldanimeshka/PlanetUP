@@ -9,6 +9,8 @@ import contentHandler from '../api/content.js'
 import submitFormHandler from '../api/submit-form.js'
 import submissionsHandler from '../api/submissions.js'
 import sessionHandler from '../api/admin/session.js'
+import legalHandler from '../api/legal.js'
+import { createPagesRouter } from './pagesRouter.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const root = resolve(__dirname, '..')
@@ -58,6 +60,11 @@ mount('/api/content', contentHandler as unknown as ApiHandler)
 mount('/api/submit-form', submitFormHandler as unknown as ApiHandler)
 mount('/api/submissions', submissionsHandler as unknown as ApiHandler)
 mount('/api/admin/session', sessionHandler as unknown as ApiHandler)
+mount('/api/legal', legalHandler as unknown as ApiHandler)
+
+// Server-rendered legal/payment pages: no JavaScript, live CMS prices.
+// Must be mounted before the SPA static handler below.
+app.use(createPagesRouter())
 
 // Serve the SPA (built by `vite build` into dist/).
 if (existsSync(distDir)) {

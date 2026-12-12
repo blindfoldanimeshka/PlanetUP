@@ -203,6 +203,14 @@ const siteSettingsSchema = z
   .strict()
 
 // ── Root schema ─────────────────────────────────────────────
+/** Юридические документы: тот же markdown, что в OFERTA.md / PERSONAL DATA.md. */
+const legalTextsSchema = z
+  .object({
+    offerMarkdown: z.string().max(200_000).optional(),
+    consentMarkdown: z.string().max(200_000).optional(),
+  })
+  .strict()
+
 export const cmsDataSchema = z
   .object({
     trainers: z.array(trainerSchema),
@@ -215,5 +223,6 @@ export const cmsDataSchema = z
     features: z.array(featureItemSchema),
     settings: siteSettingsSchema,
     texts: siteTextsSchema,
+    legal: legalTextsSchema.optional(),
   })
   .strict()

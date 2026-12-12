@@ -14,13 +14,15 @@ import { ADMIN_CSRF_STORAGE_KEY } from '@/lib/imageUpload'
 import { AdminToastProvider } from '@/components/admin/toast'
 import { useAdminToasts } from '@/components/admin/toastContext'
 import { CrudList, SECTIONS, validateItem, type ArraySectionKey } from '@/components/admin/CrudEditor'
+import { LegalEditor } from '@/components/admin/LegalEditor'
 import { Helmet } from 'react-helmet-async'
 
-type NavKey = 'settings' | ArraySectionKey | 'submissions' | 'texts'
+type NavKey = 'settings' | ArraySectionKey | 'submissions' | 'texts' | 'legal'
 
 const NAV: { key: NavKey; title: string }[] = [
   { key: 'settings', title: 'Контакты и SEO' },
   { key: 'texts', title: 'Тексты сайта' },
+  { key: 'legal', title: 'Документы' },
   ...SECTIONS.map((s) => ({ key: s.key as NavKey, title: s.title })),
   { key: 'submissions', title: 'Заявки' },
 ]
@@ -702,6 +704,11 @@ function AdminPage() {
                 <TextsEditor
                   texts={data.texts}
                   onChange={(t) => setData((d) => (d ? { ...d, texts: t } : d))}
+                />
+              ) : active === 'legal' ? (
+                <LegalEditor
+                  legal={data.legal ?? {}}
+                  onChange={(l) => setData((d) => (d ? { ...d, legal: l } : d))}
                 />
               ) : active === 'submissions' ? (
                 <SubmissionsViewer onUnauthorized={dropLocalSession} />

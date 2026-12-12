@@ -115,5 +115,6 @@ dom(jsdom, setup-dom.ts): photo-dropzones (hover-gate регрессия), admin
 | Auth/сессии/401 | `adminAuth.ts`, `api/admin/session.ts`, `imageUpload.ts` (CSRF key) |
 | Сохранение/валидация | `Admin.tsx:save/globalErrors`, `api/content.ts`, `cmsSchema.ts` |
 | Уведомления | `submit-form.ts` → Resend (email) |
+| Оплата/оферта (`/payment`, `/oferta`) | `server/pagesRouter.ts`, `src/lib/paymentPage.ts`, `src/lib/pagesCache.ts`, `src/lib/paymentLegal.ts`, `docs/runbooks/payment-landing.md`; эквайринг — `docs/acquiring/` |
 | Redis | `storage.ts` (только он), ключи: `cms:content`, `tg:*`, `rate:*` |
 | Тосты/UX ошибок | `toastContext.ts`, `toast.tsx` |

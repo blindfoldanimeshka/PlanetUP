@@ -18,6 +18,9 @@
     }
   ],
   "rewrites": [
+    { "source": "/payment", "destination": "/api/payment" },
+    { "source": "/oferta", "destination": "/api/oferta" },
+    { "source": "/soglasie", "destination": "/api/consent" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
