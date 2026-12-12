@@ -44,6 +44,7 @@ describe('renderPaymentPage', () => {
       '324508100567767',
       'href="/oferta"',
       'href="/privacy"',
+      'href="/soglasie"',
     ]) {
       expect(html).toContain(needle)
     }
@@ -78,5 +79,47 @@ describe('renderPaymentPage', () => {
   it('keeps the price readable on narrow screens', () => {
     expect(html).toContain('data-label="Цена"')
     expect(html).toContain('data-label="Тариф"')
+  })
+
+  it('survives a malformed tariff row from the cms', () => {
+    const broken = {
+      ...siteContent,
+      subscriptions: siteContent.subscriptions.map((sub) =>
+        sub.id === 'month-8'
+          ? { ...sub, description: undefined, conditions: undefined, price: undefined }
+          : sub,
+      ),
+      settings: { ...siteContent.settings, phone: undefined },
+    } as unknown as typeof siteContent
+
+    const out = renderPaymentPage(broken)
+    expect(out).toContain('Услуги и цены')
+    expect(out).toContain('Абонемент на 8 занятий')
+    expect(out).not.toContain('undefined')
+    expect(out).not.toContain('null')
+  })
+
+  it('wraps long tariff names on narrow screens instead of overflowing', () => {
+    const longName = 'А'.repeat(220)
+    const hostile = {
+      ...siteContent,
+      subscriptions: siteContent.subscriptions.map((sub) =>
+        sub.id === 'month-4' ? { ...sub, name: longName } : sub,
+      ),
+    }
+    const out = renderPaymentPage(hostile)
+    expect(out).toContain(longName)
+    expect(out).toMatch(/\.tariff-name\{[^}]*white-space:normal/)
+  })
+
+  it('takes the phone from the cms for the header and tel link', () => {
+    const withPhone = {
+      ...siteContent,
+      settings: { ...siteContent.settings, phone: '+7 (999) 111-22-33' },
+    }
+    const out = renderPaymentPage(withPhone)
+
+    expect(out).toContain('+7 (999) 111-22-33')
+    expect(out).toContain('tel:+79991112233')
   })
 })

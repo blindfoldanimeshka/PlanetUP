@@ -63,6 +63,11 @@ export function renderMarkdown(source: string): string {
       continue
     }
 
+    // Юридические документы пишут пункты подряд, без пустых строк:
+    // «1.1. …», «1.2. …». Каждый такой пункт — отдельный абзац, иначе
+    // вся оферта слипается в одну простыню.
+    if (CLAUSE.test(line)) flushParagraph()
+
     flushList()
     paragraph.push(line)
   }
@@ -74,5 +79,10 @@ export function renderMarkdown(source: string): string {
 function inline(text: string): string {
   return escapeHtml(text)
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/_(.+?)_/g, '<em>$1</em>')
+    // Курсив только для одиночных подчёркиваний: `«___»` и подписные
+    // линии из документа не должны превращаться в теги.
+    .replace(/(?<![\w_])_(?!_)([^_]+?)_(?![\w_])/g, '<em>$1</em>')
 }
+
+/** Номер пункта договора: `1.`, `1.1.`, `2.10.` — начало нового абзаца. */
+const CLAUSE = /^\d+(\.\d+)*\.\s/

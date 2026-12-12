@@ -48,3 +48,4 @@ export const PENDING_NOTE =
 
 export const OFFER_URL = '/oferta'
 export const PRIVACY_URL = '/privacy'
+export const CONSENT_URL = '/soglasie'

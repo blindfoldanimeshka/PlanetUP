@@ -63,6 +63,20 @@ describe('vercel page functions', () => {
     expect(response.statusCode).toBe(405)
   })
 
+  it('answers HEAD so monitors and curl -I work', async () => {
+    vi.resetModules()
+    vi.doMock('../src/lib/pagesCache', () => ({
+      createPaymentHtml: () => async () => '<!doctype html><html lang="ru">pay</html>',
+      createOfferHtml: () => async () => '<html>offer</html>',
+    }))
+    const { default: handler } = await import('../api/payment')
+    const response = makeResponse()
+    await handler({ method: 'HEAD', headers: {} } as never, response as never)
+
+    expect(response.statusCode).toBe(200)
+    expect(response.headers['cache-control']).toContain('max-age=60')
+  })
+
   it('serves offer html', async () => {
     vi.resetModules()
     vi.doMock('../src/lib/pagesCache', () => ({

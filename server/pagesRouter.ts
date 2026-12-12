@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from 'express'
-import { createOfferHtml, createPaymentHtml } from '../src/lib/pagesCache.js'
+import { createConsentHtml, createOfferHtml, createPaymentHtml } from '../src/lib/pagesCache.js'
 
 const CACHE_CONTROL = 'public, max-age=60, stale-while-revalidate=300'
 
@@ -33,9 +33,11 @@ export function createPagesRouter(): Router {
   const router = Router()
   const payment = createPaymentHtml()
   const offer = createOfferHtml()
+  const consent = createConsentHtml()
 
   router.get(['/payment', '/payment/'], htmlHandler(payment))
   router.get(['/oferta', '/oferta/'], htmlHandler(offer))
+  router.get(['/soglasie', '/soglasie/'], htmlHandler(consent))
 
   return router
 }

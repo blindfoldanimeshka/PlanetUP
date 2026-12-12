@@ -53,6 +53,9 @@ export function Footer({ settings, tagline = 'Планета UP' }: { settings: 
           <a href="/oferta" className="transition-colors hover:text-min-accent">
             Оферта
           </a>
+          <a href="/soglasie" className="transition-colors hover:text-min-accent">
+            Согласие
+          </a>
           <a href="/privacy" className="transition-colors hover:text-min-accent">
             Политика
           </a>

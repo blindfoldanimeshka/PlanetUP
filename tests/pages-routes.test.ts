@@ -35,6 +35,7 @@ describe('pages router', () => {
     vi.doMock('../src/lib/pagesCache', () => ({
       createPaymentHtml: () => async () => '<!doctype html><html lang="ru"><body>payment page</body></html>',
       createOfferHtml: () => async () => '<!doctype html><html lang="ru"><body>offer page</body></html>',
+      createConsentHtml: () => async () => '<!doctype html><html lang="ru"><body>consent page</body></html>',
     }))
     const { createPagesRouter } = await import('../server/pagesRouter')
     const result = await callRouter(createPagesRouter(), '/payment')
@@ -50,6 +51,7 @@ describe('pages router', () => {
     vi.doMock('../src/lib/pagesCache', () => ({
       createPaymentHtml: () => async () => '<!doctype html><html lang="ru"><body>payment page</body></html>',
       createOfferHtml: () => async () => '<!doctype html><html lang="ru"><body>offer page</body></html>',
+      createConsentHtml: () => async () => '<!doctype html><html lang="ru"><body>consent page</body></html>',
     }))
     const { createPagesRouter } = await import('../server/pagesRouter')
     const result = await callRouter(createPagesRouter(), '/oferta')
@@ -67,6 +69,9 @@ describe('pages router', () => {
       createOfferHtml: () => async () => {
         throw new Error('boom')
       },
+      createConsentHtml: () => async () => {
+        throw new Error('boom')
+      },
     }))
     const { createPagesRouter } = await import('../server/pagesRouter')
     const result = await callRouter(createPagesRouter(), '/payment')
@@ -74,5 +79,17 @@ describe('pages router', () => {
     expect(result.status).toBe(500)
     expect(result.body).toContain('временно недоступна')
   })
-})
+  it('serves /soglasie as cached html', async () => {
+    vi.resetModules()
+    vi.doMock('../src/lib/pagesCache', () => ({
+      createPaymentHtml: () => async () => '<html>pay</html>',
+      createOfferHtml: () => async () => '<html>offer</html>',
+      createConsentHtml: () => async () => '<!doctype html><html lang="ru"><body>consent page</body></html>',
+    }))
+    const { createPagesRouter } = await import('../server/pagesRouter')
+    const result = await callRouter(createPagesRouter(), '/soglasie')
 
+    expect(result.status).toBe(200)
+    expect(result.body).toContain('consent page')
+  })
+})

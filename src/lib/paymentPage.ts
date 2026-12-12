@@ -7,12 +7,24 @@ import {
   PENDING_NOTE,
   PRIVACY_URL,
   OFFER_URL,
+  CONSENT_URL,
   REFUND_TERMS,
   REQUISITES,
   SERVICE_DELIVERY,
 } from '../data/paymentLegal.js'
 
 const FALLBACK_PHONE = '+7 (962) 908-05-54'
+
+/**
+ * CMS — редактируемые человеком данные: любое поле может оказаться пустым,
+ * числом или отсутствовать. Один битый тариф не имеет права уронить
+ * банковскую страницу, поэтому всё приводим к строке и экранируем.
+ */
+function text(value: unknown): string {
+  if (typeof value === 'string') return escapeHtml(value)
+  if (typeof value === 'number' && Number.isFinite(value)) return escapeHtml(String(value))
+  return ''
+}
 
 export interface PaymentPageOptions {
   now?: Date
@@ -42,6 +54,8 @@ export function renderPaymentPage(content: CmsData | null, options: PaymentPageO
       'Абонементы студии «Планета UP»: цены, условия оплаты картой и через СБП, порядок возврата и реквизиты ИП.',
     canonicalPath: '/payment',
     now: options.now,
+    phone,
+    email: REQUISITES.find((item) => item.label === 'E-mail')?.value,
     body,
   })
 }
@@ -59,10 +73,10 @@ function renderPrices(tariffs: ReturnType<typeof onlineSubscriptions>, phone: st
     ? tariffs
         .map(
           (tariff) => `<tr>
-        <td class="tariff-name" data-label="Тариф">${escapeHtml(tariff.name)}</td>
-        <td data-label="Что входит">${escapeHtml(tariff.description)}</td>
-        <td class="tariff-conditions" data-label="Условия">${escapeHtml(tariff.conditions)}</td>
-        <td class="tariff-price" data-label="Цена">${escapeHtml(tariff.price)}</td>
+        <td class="tariff-name" data-label="Тариф">${text(tariff.name)}</td>
+        <td data-label="Что входит">${text(tariff.description)}</td>
+        <td class="tariff-conditions" data-label="Условия">${text(tariff.conditions)}</td>
+        <td class="tariff-price" data-label="Цена">${text(tariff.price)}</td>
       </tr>`,
         )
         .join('\n      ')
@@ -80,7 +94,7 @@ function renderPrices(tariffs: ReturnType<typeof onlineSubscriptions>, phone: st
       </tbody>
     </table>
   </div>`
-    : `<p class="note">Уточняйте по телефону: <a href="tel:+79629080554">${escapeHtml(phone)}</a></p>`
+    : `<p class="note">Уточняйте по телефону: <a href="tel:+79629080554">${text(phone)}</a></p>`
 
   return `<section class="block" id="prices">
   <h2 class="section-title">Услуги и цены</h2>
@@ -105,6 +119,7 @@ function renderDocs(): string {
   <div class="docs">
     <a class="doc-card" href="${OFFER_URL}">Публичная оферта<span>Условия оказания услуг и порядок расчётов</span></a>
     <a class="doc-card" href="${PRIVACY_URL}">Политика конфиденциальности<span>Обработка персональных данных (152-ФЗ)</span></a>
+    <a class="doc-card" href="${CONSENT_URL}">Согласие на обработку ПДн<span>Текст согласия, которое даёт заказчик</span></a>
   </div>
 </section>`
 }

@@ -56,4 +56,16 @@ describe('createCachedRenderer', () => {
     expect(await second).toBe('x')
     expect(load).toHaveBeenCalledTimes(1)
   })
+
+  it('re-renders from the fallback data when the live render throws', async () => {
+    const load = vi.fn(async () => 'live')
+    const render = vi.fn((d: string | null) => {
+      if (d !== null) throw new Error('bad cms payload')
+      return 'static'
+    })
+    const get = createCachedRenderer({ load, render, ttlMs: 1000, now: () => 0 })
+
+    expect(await get()).toBe('static')
+    expect(render).toHaveBeenCalledTimes(2)
+  })
 })

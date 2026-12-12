@@ -334,14 +334,14 @@ Expected: FAIL — модуль не найден.
 1. `<head>`: charset, viewport, `title` (фикс. строка выше), description `'Абонементы студии «Планета UP»: цены, условия оплаты картой и через СБП, порядок возврата и реквизиты ИП.'`, canonical, `og:title`/`og:description`/`og:type=website`, Google Fonts (`Inter:wght@400;500;600;700&family=Playfair+Display:wght@400;700;900`, `display=swap`), `<style>` — CSS-переменные палитры, cosmic-фоны через `radial-gradient`, `@media (min-width:768px)` для отступов, стили таблицы, карточек, кнопки, `:focus-visible`.
 2. `<header>`: текст-логотип «Планета UP» (Playfair, 700), справа ссылка «На главную» → `/`, телефон из `content.settings.phone` (fallback `+7 (962) 908-05-54`).
 3. `<main>`: H1 «Оплата занятий» + подзаголовок `'Абонементы студии «Планета UP». Оплата картой или через СБП на защищённой странице банка.'` + акцентная черта.
-4. Блок «Услуги и цены»: `<table>` c `<caption class="sr-only">`, колонки «Тариф», «Что входит», «Срок», «Цена». Строка на каждый тариф из `onlineSubscriptions(content)`: `name`, `description`, `conditions`, `price`. Если список пуст — `<p>Уточняйте по телефону: …</p>`.
+4. Блок «Услуги и цены»: `<table>` c `<caption class="sr-only">`, колонки «Тариф», «Что входит», «Условия», «Цена». Строка на каждый тариф из `onlineSubscriptions(content)`: `name`, `description`, `conditions`, `price`. Если список пуст — `<p>Уточняйте по телефону: …</p>`.
 5. Блок-плашка с `PENDING_NOTE` (стиль «info»: акцентная рамка, фон `rgba(168,85,247,.08)`).
 6. Блок «Как оплатить» — `<ul>` из `PAYMENT_METHODS`.
 7. Блок «Как получить услугу» — `<ul>` из `SERVICE_DELIVERY`.
 8. Блок «Возврат» — `<ul>` из `REFUND_TERMS`.
-9. Блок «Документы» — две ссылки: «Публичная оферта» → `OFFER_URL`, «Политика конфиденциальности» → `PRIVACY_URL`.
+9. Блок «Документы» — три ссылки: «Публичная оферта» → `OFFER_URL`, «Политика конфиденциальности» → `PRIVACY_URL`, «Согласие на обработку ПДн» → `CONSENT_URL` (`/soglasie`).
 10. Блок «Реквизиты» — `<dl>` из `REQUISITES`.
-11. `<footer>`: `© ${year} Планета UP`, где `year = (options?.now ?? new Date()).getUTCFullYear()`, ссылки «На главную», «Оферта», «Политика», e-mail из реквизитов.
+11. `<footer>`: `© ${year} Планета UP`, где `year = (options?.now ?? new Date()).getUTCFullYear()`, ссылки «На главную», «Оплата», «Оферта», «Согласие», «Политика», e-mail из реквизитов.
 12. Все значения из CMS и данных — через `escapeHtml()`.
 
 CSS-переменные в `<style>`: `--bg:#0a0a0a; --surface:#141414; --text:#f2f2f2; --muted:#888; --accent:#a855f7; --border:#262626;` — значения в нижнем регистре, тест это проверяет.

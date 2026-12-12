@@ -8,5 +8,6 @@ describe('sitemap', () => {
   it('lists payment and offer pages', () => {
     expect(xml).toContain('<loc>https://planetaup.ru/payment</loc>')
     expect(xml).toContain('<loc>https://planetaup.ru/oferta</loc>')
+    expect(xml).toContain('<loc>https://planetaup.ru/soglasie</loc>')
   })
 })

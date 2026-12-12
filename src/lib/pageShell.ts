@@ -6,9 +6,19 @@ export interface PageShellOptions {
   canonicalPath: string
   body: string
   now?: Date
+  phone?: string
+  email?: string
 }
 
 const SITE_ORIGIN = 'https://planetaup.ru'
+const DEFAULT_PHONE = '+7 (962) 908-05-54'
+const DEFAULT_EMAIL = 'aleksandra.danichek@mail.ru'
+
+/** `+7 (962) 908-05-54` → `tel:+79629080554` */
+function telHref(phone: string): string {
+  const digits = phone.replace(/[^\d+]/g, '')
+  return `tel:${digits.startsWith('+') ? digits : `+${digits}`}`
+}
 
 /**
  * Общий каркас серверных страниц (`/payment`, `/oferta`).
@@ -23,6 +33,8 @@ const SITE_ORIGIN = 'https://planetaup.ru'
  */
 export function renderPageShell(options: PageShellOptions): string {
   const year = (options.now ?? new Date()).getUTCFullYear()
+  const phone = options.phone?.trim() || DEFAULT_PHONE
+  const email = options.email?.trim() || DEFAULT_EMAIL
   const title = escapeHtml(options.title)
   const description = escapeHtml(options.description)
   const canonical = `${SITE_ORIGIN}${options.canonicalPath}`
@@ -60,6 +72,8 @@ body{
 }
 a{color:var(--accent);text-decoration:none}
 a:hover,a:focus-visible{text-decoration:underline}
+/* Внутри текста ссылка должна отличаться не только цветом (a11y). */
+.note a,.legal a,.list a,.requisites a{text-decoration:underline;text-underline-offset:2px}
 :focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
 .glow{
   position:fixed;inset:0;z-index:0;pointer-events:none;
@@ -124,9 +138,10 @@ tbody tr:last-child td{border-bottom:0}
 }
 .docs{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr))}
 .doc-card{
-  display:flex;flex-direction:column;gap:.25rem;padding:1.25rem;
-  border:1px solid var(--border);border-radius:var(--radius);
+  display:flex;flex-direction:column;gap:.25rem;padding:1.5rem;
+  border:1px solid rgba(255,255,255,.15);border-radius:var(--radius);
   background:rgba(255,255,255,.08);color:var(--text);font-weight:600;
+  backdrop-filter:blur(12px);
   transition:border-color .2s ease,background .2s ease;
 }
 .doc-card span{color:var(--muted);font-weight:400;font-size:.875rem}
@@ -142,7 +157,7 @@ tbody tr:last-child td{border-bottom:0}
 .footer-nav a{color:var(--muted)}
 .footer-nav a:hover{color:var(--accent)}
 .legal{max-width:52rem}
-.legal h1{font-family:'Playfair Display',Georgia,serif;font-weight:900;font-size:clamp(1.75rem,4vw,2.75rem);letter-spacing:-.03em;margin:0 0 1.5rem}
+.legal h1{font-family:'Playfair Display',Georgia,serif;font-weight:900;font-size:clamp(1.75rem,4vw,2.75rem);line-height:1.1;letter-spacing:-.03em;margin:0 0 1.5rem}
 .legal h2{font-family:'Playfair Display',Georgia,serif;font-size:clamp(1.2rem,2.5vw,1.5rem);margin:2rem 0 .75rem;letter-spacing:-.01em}
 .legal h3{font-size:1.05rem;margin:1.5rem 0 .5rem}
 .legal p,.legal li{color:var(--muted)}
@@ -169,7 +184,7 @@ tbody tr:last-child td{border-bottom:0}
     content:attr(data-label);display:block;font-size:.7rem;letter-spacing:.08em;
     text-transform:uppercase;color:var(--muted);margin-bottom:.15rem;
   }
-  .tariff-name{font-size:1.05rem}
+  .tariff-name{font-size:1.05rem;white-space:normal;overflow-wrap:anywhere;word-break:break-word}
   .tariff-price{font-size:1.15rem}
 }
 @media (max-width:480px){
@@ -186,7 +201,8 @@ tbody tr:last-child td{border-bottom:0}
     <nav class="header-nav" aria-label="Основная навигация">
       <a href="/payment">Оплата</a>
       <a href="/oferta">Оферта</a>
-      <a class="phone" href="tel:+79629080554">+7 (962) 908-05-54</a>
+      <a href="/soglasie">Согласие</a>
+      <a class="phone" href="${telHref(phone)}">${escapeHtml(phone)}</a>
     </nav>
   </div>
 </header>
@@ -197,11 +213,12 @@ ${options.body}
 </main>
 <footer class="site-footer">
   <div class="container footer-row">
-    <p style="margin:0">© ${year} Планета UP · ИП Даничек А. А.</p>
+    <p style="margin:0">© ${year} Планета UP · ИП Даничек А. А. · <a href="mailto:${escapeHtml(email)}">${escapeHtml(email)}</a></p>
     <nav class="footer-nav" aria-label="Ссылки в подвале">
       <a href="/">На главную</a>
       <a href="/payment">Оплата</a>
       <a href="/oferta">Оферта</a>
+      <a href="/soglasie">Согласие</a>
       <a href="/privacy">Политика</a>
     </nav>
   </div>

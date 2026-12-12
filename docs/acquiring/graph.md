@@ -80,12 +80,12 @@ graph TD
 |---|---|---|---|---|
 | N01 | `src/lib/paymentPage.ts` | чистая функция `renderPaymentPage(data, opts) → string`; экранирование, инлайн-CSS | done | N02 |
 | N02 | `src/lib/paymentCatalog.ts` | список онлайн-тарифов, фильтр из `CmsData` | done | — |
-| N03 | `server/server.ts` (`app.get('/payment')`) | HTML-роут, кэш 60 с, fallback на статический контент | done | N01, `getContent()` (exists) |
+| N03 | `server/pagesRouter.ts` (монтируется в `server/server.ts`) | HTML-роуты `/payment`, `/oferta`, `/soglasie`, кэш 60 с, fallback на статический контент | done | N01, `getContent()` (exists) |
 | N04 | `api/payment.ts` | Vercel-обёртка того же рендера | done | N01 |
 | N05 | `src/components/Footer.tsx` | ссылка «Оплата»/«Оферта» | done | — |
 | N06 | `src/sections/SubscriptionsSection.tsx` | кнопка «Условия оплаты» на онлайн-тарифах | done | N02 |
 | N07 | `public/sitemap.xml`, `public/robots.txt` | добавить `/payment`, `/oferta`, не закрывать | done | N03 |
-| N08 | `tests/*` (`payment-page`, `payment-catalog`, `payment-legal`, `markdown`, `offer-page`, `pages-cache`, `pages-routes`, `pages-vercel`, `payment-links`, `sitemap`) | 30 юнит/dom тестов на всё выше | done | N01–N07 |
+| N08 | `tests/*` (`payment-page`, `payment-catalog`, `payment-legal`, `markdown`, `offer-page`, `consent-page`, `legal-documents`, `pages-cache`, `pages-routes`, `pages-vercel`, `payment-links`, `sitemap`) | 39 юнит/dom тестов на всё выше (включая `/soglasie`) | done | N01–N07 |
 | N09 | `src/lib/pageShell.ts` | общий каркас страниц: палитра сайта, Playfair/Inter, шапка/подвал, кэш-заголовки | done | — |
 | N60 | `src/lib/markdown.ts` | мини-renderer оферты (`#`, списки, `**`, `_`, `___`) с экранированием | done | — |
 | N61 | `src/lib/offerPage.ts` | страница `/oferta` из `OFERTA.md` + заглушка | done | N60, N09 |
@@ -173,4 +173,5 @@ graph TD
 | Дата | Событие |
 |---|---|
 | 2026-12-12 | Граф создан. Сверен прод ↔ гит (совпадают, `ea2c945`). Локально: build ok, 27 тестов падают **до** изменений (см. `spec.md` §12.1). |
-| 2026-12-12 | **M1 готов**: N01–N09, N60–N65 → `done`. `/payment` и `/oferta` отдаются серверным HTML, 30 новых тестов зелёные, вёрстка проверена скриншотами (1280 и 390 px). Ветка `feat/payment-landing`. |
+| 2026-12-12 | **M1 готов**: N01–N09, N60–N65 → `done`. `/payment`, `/oferta`, `/soglasie` отдаются серверным HTML, новые тесты зелёные, вёрстка проверена скриншотами (1280/390/320 px). Ветка `feat/payment-landing`. |
+| 2026-12-12 | Правки по ревью: битый тариф больше не роняет страницу (coercion + fallback-рендер), добавлена страница `/soglasie` и третья ссылка на `/payment`, оферта и согласие получили настоящие заголовки и абзацы, длинные названия переносятся на 320 px, телефон/почта берутся из CMS, HEAD разрешён на Vercel-функциях. |

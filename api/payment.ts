@@ -5,7 +5,7 @@ const CACHE_CONTROL = 'public, max-age=60, stale-while-revalidate=300'
 const getHtml = createPaymentHtml()
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
-  if (req.method !== 'GET') {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.status(405).json({ error: 'Method not allowed' })
     return
   }
