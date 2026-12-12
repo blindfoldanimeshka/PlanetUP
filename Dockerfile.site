@@ -18,6 +18,8 @@ COPY dist ./dist
 COPY server ./server
 COPY api ./api
 COPY src ./src
+# Публичная оферта рендерится на /oferta из этого файла — держим копию в образе.
+COPY OFERTA.md ./OFERTA.md
 # scripts/ (e.g. seed-storage.ts) are needed at runtime for `npm run seed`
 # inside the container — without this the seed step fails with
 # "Cannot find module '/app/scripts/seed-storage.ts'".

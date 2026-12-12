@@ -1,10 +1,10 @@
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import type { CmsData } from '../types/cms'
-import { siteContent } from '../data/content'
-import { getContent } from './storage'
-import { renderPaymentPage } from './paymentPage'
-import { renderOfferPage } from './offerPage'
+import type { CmsData } from '../types/cms.js'
+import { siteContent } from '../data/content.js'
+import { getContent } from './storage.js'
+import { renderPaymentPage } from './paymentPage.js'
+import { renderOfferPage } from './offerPage.js'
 
 const DEFAULT_TTL_MS = 60_000
 

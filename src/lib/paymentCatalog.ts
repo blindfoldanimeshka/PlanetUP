@@ -1,4 +1,4 @@
-import type { CmsData, Subscription } from '../types/cms'
+import type { CmsData, Subscription } from '../types/cms.js'
 
 /**
  * Тарифы, которые продаются онлайн на /payment.

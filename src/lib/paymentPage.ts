@@ -1,7 +1,7 @@
-import type { CmsData } from '../types/cms'
-import { escapeHtml } from './escapeHtml'
-import { onlineSubscriptions } from './paymentCatalog'
-import { renderPageShell } from './pageShell'
+import type { CmsData } from '../types/cms.js'
+import { escapeHtml } from './escapeHtml.js'
+import { onlineSubscriptions } from './paymentCatalog.js'
+import { renderPageShell } from './pageShell.js'
 import {
   PAYMENT_METHODS,
   PENDING_NOTE,
@@ -10,7 +10,7 @@ import {
   REFUND_TERMS,
   REQUISITES,
   SERVICE_DELIVERY,
-} from '../data/paymentLegal'
+} from '../data/paymentLegal.js'
 
 const FALLBACK_PHONE = '+7 (962) 908-05-54'
 

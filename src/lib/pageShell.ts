@@ -1,4 +1,4 @@
-import { escapeHtml } from './escapeHtml'
+import { escapeHtml } from './escapeHtml.js'
 
 export interface PageShellOptions {
   title: string

@@ -1,4 +1,4 @@
-import { escapeHtml } from './escapeHtml'
+import { escapeHtml } from './escapeHtml.js'
 
 /**
  * Минимальный markdown-рендер для юридических документов (оферта, согласия).

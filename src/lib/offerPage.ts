@@ -1,5 +1,5 @@
-import { renderMarkdown } from './markdown'
-import { renderPageShell } from './pageShell'
+import { renderMarkdown } from './markdown.js'
+import { renderPageShell } from './pageShell.js'
 
 export interface OfferPageOptions {
   now?: Date
