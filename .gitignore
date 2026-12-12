@@ -51,3 +51,6 @@ qa-*.png
 
 .vercel
 .env*
+
+# Superpowers plan workspace (local-only)
+.superpowers/
