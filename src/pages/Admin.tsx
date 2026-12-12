@@ -330,7 +330,7 @@ function SubmissionCard({
   )
 }
 
-function SubmissionsViewer() {
+function SubmissionsViewer({ onUnauthorized }: { onUnauthorized: () => void }) {
   const [items, setItems] = useState<SubmissionView[] | null>(null)
   const [error, setError] = useState('')
   const [filter, setFilter] = useState<'all' | 'new' | 'processed'>('all')
@@ -340,12 +340,19 @@ function SubmissionsViewer() {
       const res = await fetch('/api/submissions', {
         headers: adminHeaders(),
       })
+      // An expired or rotated session answers 401 on every 15s poll, so a
+      // plain error string would sit on screen forever. Hand control back to
+      // AdminPage, which shows the login form — the only real recovery.
+      if (res.status === 401) {
+        onUnauthorized()
+        return
+      }
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       setItems((await res.json()) as SubmissionView[])
     } catch {
       setError('Не удалось загрузить заявки. Войдите заново в админ-панель.')
     }
-  }, [])
+  }, [onUnauthorized])
 
   useEffect(() => {
     load()
@@ -697,7 +704,7 @@ function AdminPage() {
                   onChange={(t) => setData((d) => (d ? { ...d, texts: t } : d))}
                 />
               ) : active === 'submissions' ? (
-                <SubmissionsViewer />
+                <SubmissionsViewer onUnauthorized={dropLocalSession} />
               ) : (
                 (() => {
                   const def = SECTIONS.find((s) => s.key === active)
