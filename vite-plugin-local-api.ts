@@ -99,6 +99,19 @@ export function localApiPlugin(): Plugin {
           handleApiRoute(server, route, req, res)
         )
       }
+
+      // Server-rendered pages (same handlers Vercel mounts via vercel.json
+      // rewrites) so `/payment` and `/oferta` can be checked in `npm run dev`
+      // long before a docker/compose cycle.
+      const pageRoutes: Array<[publicPath: string, modulePath: string]> = [
+        ['/payment', '/api/payment'],
+        ['/oferta', '/api/oferta'],
+      ]
+      for (const [publicPath, modulePath] of pageRoutes) {
+        server.middlewares.use(publicPath, (req, res) =>
+          handleApiRoute(server, modulePath, req, res)
+        )
+      }
     },
   }
 }

@@ -59,10 +59,10 @@ function renderPrices(tariffs: ReturnType<typeof onlineSubscriptions>, phone: st
     ? tariffs
         .map(
           (tariff) => `<tr>
-        <td class="tariff-name">${escapeHtml(tariff.name)}</td>
-        <td>${escapeHtml(tariff.description)}</td>
-        <td class="tariff-conditions">${escapeHtml(tariff.conditions)}</td>
-        <td class="tariff-price">${escapeHtml(tariff.price)}</td>
+        <td class="tariff-name" data-label="Тариф">${escapeHtml(tariff.name)}</td>
+        <td data-label="Что входит">${escapeHtml(tariff.description)}</td>
+        <td class="tariff-conditions" data-label="Условия">${escapeHtml(tariff.conditions)}</td>
+        <td class="tariff-price" data-label="Цена">${escapeHtml(tariff.price)}</td>
       </tr>`,
         )
         .join('\n      ')

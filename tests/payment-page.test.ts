@@ -74,4 +74,9 @@ describe('renderPaymentPage', () => {
     expect(html).toContain('max-width:72rem')
     expect(html).toContain('© 2026')
   })
+
+  it('keeps the price readable on narrow screens', () => {
+    expect(html).toContain('data-label="Цена"')
+    expect(html).toContain('data-label="Тариф"')
+  })
 })

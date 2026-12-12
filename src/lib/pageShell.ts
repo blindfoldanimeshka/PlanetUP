@@ -92,7 +92,12 @@ main{flex:1;padding:2.5rem 0 3.5rem}
 .block{margin-top:2.5rem}
 .section-title{
   font-family:'Playfair Display',Georgia,serif;font-weight:700;
-  font-size:clamp(1.35rem,3vw,1.75rem);letter-spacing:-.02em;margin:0 0 1rem;
+  font-size:clamp(1.35rem,3vw,1.75rem);letter-spacing:-.02em;
+  margin:0 0 1.5rem;text-align:center;
+}
+.section-title::after{
+  content:"";display:block;width:40px;height:4px;border-radius:2px;
+  background:var(--accent);margin:.75rem auto 0;
 }
 .table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface)}
 table{width:100%;border-collapse:collapse;min-width:34rem;font-size:.95rem}
@@ -149,6 +154,23 @@ tbody tr:last-child td{border-bottom:0}
   main{padding:3.5rem 0 5rem}
   .block{margin-top:3.5rem}
   .hero{padding:1.5rem 0 2.5rem}
+}
+@media (max-width:640px){
+  .table-wrap{border:0;background:transparent;overflow:visible}
+  table{min-width:0;display:block}
+  thead{display:none}
+  tbody,tr,td{display:block}
+  tr{
+    border:1px solid var(--border);border-radius:var(--radius);
+    background:var(--surface);padding:.875rem 1rem;margin-bottom:.75rem;
+  }
+  tbody td{border:0;padding:.35rem 0}
+  tbody td::before{
+    content:attr(data-label);display:block;font-size:.7rem;letter-spacing:.08em;
+    text-transform:uppercase;color:var(--muted);margin-bottom:.15rem;
+  }
+  .tariff-name{font-size:1.05rem}
+  .tariff-price{font-size:1.15rem}
 }
 @media (max-width:480px){
   .requisites div{grid-template-columns:1fr;gap:.15rem}
