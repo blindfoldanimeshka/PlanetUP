@@ -103,6 +103,7 @@ export function localApiPlugin(): Plugin {
         '/api/content',
         '/api/submissions',
         '/api/admin/session',
+        '/api/legal',
       ]
       for (const route of routes) {
         server.middlewares.use(route, (req, res) =>

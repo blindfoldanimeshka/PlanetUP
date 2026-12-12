@@ -91,8 +91,10 @@ graph TD
 | N61 | `src/lib/offerPage.ts` | страница `/oferta` из `OFERTA.md` + заглушка | done | N60, N09 |
 | N62 | `api/oferta.ts` | Vercel-обёртка оферты | done | N61 |
 | N63 | `src/lib/pagesCache.ts` | кэш HTML 60 с, in-flight дедуп, fallback при недоступной CMS | done | N01, N61 |
-| N64 | `vite-plugin-local-api.ts` | `/payment` и `/oferta` в `npm run dev` | done | N04, N62 |
+| N64 | `vite-plugin-local-api.ts` | `/payment`, `/oferta`, `/soglasie` в `npm run dev` | done | N04, N62 |
 | N65 | `docs/runbooks/payment-landing.md` | рантбук: цены, список тарифов, оферта, диагностика | done | — |
+| N66 | `src/components/admin/LegalEditor.tsx` (+ вкладка «Документы» в `Admin.tsx`/`AdminSidebar.tsx`) | правка оферты и согласия из админки, загрузка текущего текста | done | N10 (schema) |
+| N67 | `api/legal.ts` (`GET /api/legal`) | отдаёт админке действующий текст документов (CMS или файл) | done | N27 (session), N63 |
 
 ### Э2. Сайт (Node/React)
 
@@ -175,3 +177,4 @@ graph TD
 | 2026-12-12 | Граф создан. Сверен прод ↔ гит (совпадают, `ea2c945`). Локально: build ok, 27 тестов падают **до** изменений (см. `spec.md` §12.1). |
 | 2026-12-12 | **M1 готов**: N01–N09, N60–N65 → `done`. `/payment`, `/oferta`, `/soglasie` отдаются серверным HTML, новые тесты зелёные, вёрстка проверена скриншотами (1280/390/320 px). Ветка `feat/payment-landing`. |
 | 2026-12-12 | Правки по ревью: битый тариф больше не роняет страницу (coercion + fallback-рендер), добавлена страница `/soglasie` и третья ссылка на `/payment`, оферта и согласие получили настоящие заголовки и абзацы, длинные названия переносятся на 320 px, телефон/почта берутся из CMS, HEAD разрешён на Vercel-функциях. |
+| 2026-12-12 | Шапка серверных страниц приведена к шапке сайта (glass-pill, логотип, навигация). Оферта и согласие стали редактируемыми: `CmsData.legal` (markdown) + вкладка «Документы» в админке + `GET /api/legal` для загрузки текущего текста; приоритет CMS, файл — fallback. |

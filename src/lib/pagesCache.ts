@@ -8,6 +8,7 @@ import { getContent } from './storage.js'
 import { renderPaymentPage } from './paymentPage.js'
 import { renderOfferPage } from './offerPage.js'
 import { renderConsentPage } from './consentPage.js'
+import { pickLegalText } from './legalSource.js'
 
 const DEFAULT_TTL_MS = 60_000
 
@@ -98,7 +99,7 @@ export function createPaymentHtml(): () => Promise<string> {
 /** Готовый рендер `/oferta` (создавать один раз на процесс). */
 export function createOfferHtml(): () => Promise<string> {
   return createCachedRenderer<string>({
-    load: () => readLegalMarkdown('OFERTA.md'),
+    load: () => loadLegalText('offer'),
     render: (markdown) => renderOfferPage(markdown),
     ttlMs: DEFAULT_TTL_MS,
   })
@@ -107,8 +108,34 @@ export function createOfferHtml(): () => Promise<string> {
 /** Готовый рендер `/soglasie` (создавать один раз на процесс). */
 export function createConsentHtml(): () => Promise<string> {
   return createCachedRenderer<string>({
-    load: () => readLegalMarkdown('PERSONAL DATA.md'),
+    load: () => loadLegalText('consent'),
     render: (markdown) => renderConsentPage(markdown),
     ttlMs: DEFAULT_TTL_MS,
   })
+}
+
+export type LegalDocument = 'offer' | 'consent'
+
+const LEGAL_FILES: Record<LegalDocument, string> = {
+  offer: 'OFERTA.md',
+  consent: 'PERSONAL DATA.md',
+}
+
+/**
+ * Действующий текст документа: правка из админки (CMS) важнее файла
+ * в репозитории; файл — резерв, чтобы страница никогда не осталась пустой.
+ */
+export async function loadLegalText(document: LegalDocument): Promise<string | null> {
+  let content: CmsData | null = null
+  try {
+    content = await getContent()
+  } catch (err) {
+    console.error('[pages] CMS unavailable, using the file copy:', err)
+  }
+
+  const fromCms =
+    document === 'offer' ? content?.legal?.offerMarkdown : content?.legal?.consentMarkdown
+  const fromFile = await readLegalMarkdown(LEGAL_FILES[document])
+
+  return pickLegalText(fromCms, fromFile)
 }
