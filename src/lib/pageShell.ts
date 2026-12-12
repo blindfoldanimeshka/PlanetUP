@@ -83,17 +83,29 @@ a:hover,a:focus-visible{text-decoration:underline}
 }
 .container{width:100%;max-width:72rem;margin:0 auto;padding:0 1rem}
 .site-header,.site-footer,main{position:relative;z-index:1}
-.site-header{padding:1rem 0;border-bottom:1px solid var(--border);background:rgba(10,10,10,.65);backdrop-filter:blur(12px);position:sticky;top:0}
-.header-row{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
-.brand{
-  font-family:'Playfair Display',Georgia,serif;font-weight:900;font-size:1.25rem;
-  letter-spacing:-.02em;color:var(--text);text-decoration:none;
+.site-header{position:sticky;top:0;z-index:50;padding:.75rem 1rem 0}
+/* Та же «карточная» шапка, что на главной: glass-surface + rounded-2xl. */
+.nav-shell{
+  max-width:72rem;margin:0 auto;border-radius:1rem;
+  background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
 }
-.brand:hover{text-decoration:none;color:var(--accent)}
-.header-nav{display:flex;align-items:center;gap:1rem;font-size:.9rem;color:var(--muted);flex-wrap:wrap}
-.header-nav a{color:var(--muted)}
-.header-nav a:hover{color:var(--accent)}
-.header-nav .phone{color:var(--text);font-weight:600;white-space:nowrap}
+.nav-row{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.75rem 1.5rem}
+.brand{
+  display:flex;align-items:center;gap:.625rem;text-decoration:none;
+  font-size:1.125rem;font-weight:700;letter-spacing:.02em;color:var(--text);
+}
+.brand:hover{text-decoration:none;color:var(--text)}
+.brand img{height:2rem;width:auto;display:block}
+.header-nav{display:flex;align-items:center;gap:.25rem}
+.header-nav a{
+  display:flex;align-items:center;gap:.25rem;
+  padding:.5rem 1rem;border-radius:.75rem;
+  font-size:.875rem;font-weight:500;color:var(--muted);
+  transition:background-color .2s ease,color .2s ease;text-decoration:none;
+}
+.header-nav a:hover{background:rgba(255,255,255,.06);color:var(--text);text-decoration:none}
+.header-nav .caret{font-size:.75rem;line-height:1}
 main{flex:1;padding:2.5rem 0 3.5rem}
 .hero{text-align:center;padding:1rem 0 2rem}
 .page-title{
@@ -170,6 +182,11 @@ tbody tr:last-child td{border-bottom:0}
   .block{margin-top:3.5rem}
   .hero{padding:1.5rem 0 2.5rem}
 }
+@media (max-width:767px){
+  /* На сайте ниже md навигация живёт в бургере (JS); здесь ссылки — в подвале. */
+  .header-nav{display:none}
+  .nav-row{padding:.625rem 1rem}
+}
 @media (max-width:640px){
   .table-wrap{border:0;background:transparent;overflow:visible}
   table{min-width:0;display:block}
@@ -196,14 +213,19 @@ tbody tr:last-child td{border-bottom:0}
 <body>
 <div class="glow" aria-hidden="true"></div>
 <header class="site-header">
-  <div class="container header-row">
-    <a class="brand" href="/">Планета UP</a>
-    <nav class="header-nav" aria-label="Основная навигация">
-      <a href="/payment">Оплата</a>
-      <a href="/oferta">Оферта</a>
-      <a href="/soglasie">Согласие</a>
-      <a class="phone" href="${telHref(phone)}">${escapeHtml(phone)}</a>
-    </nav>
+  <div class="nav-shell">
+    <div class="nav-row">
+      <a class="brand" href="/">
+        <img src="/media/logo/logo-white.png" alt="Планета UP" width="32" height="32">
+        <span>Планета UP</span>
+      </a>
+      <nav class="header-nav" aria-label="Основная навигация">
+        <a href="/">Главная</a>
+        <a href="/#adults">Услуги <span class="caret" aria-hidden="true">▾</span></a>
+        <a href="/#team">Студия <span class="caret" aria-hidden="true">▾</span></a>
+        <a href="/#reviews">Инфо <span class="caret" aria-hidden="true">▾</span></a>
+      </nav>
+    </div>
   </div>
 </header>
 <main id="main">
@@ -213,7 +235,7 @@ ${options.body}
 </main>
 <footer class="site-footer">
   <div class="container footer-row">
-    <p style="margin:0">© ${year} Планета UP · ИП Даничек А. А. · <a href="mailto:${escapeHtml(email)}">${escapeHtml(email)}</a></p>
+    <p style="margin:0">© ${year} Планета UP · ИП Даничек А. А. · <a href="${telHref(phone)}">${escapeHtml(phone)}</a> · <a href="mailto:${escapeHtml(email)}">${escapeHtml(email)}</a></p>
     <nav class="footer-nav" aria-label="Ссылки в подвале">
       <a href="/">На главную</a>
       <a href="/payment">Оплата</a>
