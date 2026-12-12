@@ -47,6 +47,12 @@ export function Footer({ settings, tagline = 'Планета UP' }: { settings: 
               WhatsApp
             </a>
           )}
+          <a href="/payment" className="transition-colors hover:text-min-accent">
+            Оплата
+          </a>
+          <a href="/oferta" className="transition-colors hover:text-min-accent">
+            Оферта
+          </a>
           <a href="/privacy" className="transition-colors hover:text-min-accent">
             Политика
           </a>
