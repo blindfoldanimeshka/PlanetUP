@@ -53,6 +53,12 @@ services:
       TELEGRAM_PROXY_SECRET: ${TELEGRAM_PROXY_SECRET:-}
     depends_on:
       - minio
+    # Два интерфейса: default (IPv4 — nginx, minio, api.resend.com) и ipv6.
+    # Зачем IPv6: с РФ-адресов `*.workers.dev` по IPv4 режется DPI (TLS виснет),
+    # а по IPv6 Cloudflare Worker доступен — см. docs/runbooks/telegram-notifier.md.
+    networks:
+      - default
+      - ipv6
     restart: unless-stopped
     logging: *default-logging
 
@@ -95,3 +101,12 @@ services:
 
 volumes:
   minio_data:
+
+networks:
+  # Подсеть из IPv6-префикса VPS (на сервере — /48, выданный провайдером).
+  # Поменять можно через IPV6_SUBNET в .env.docker, если провайдер сменит префикс.
+  ipv6:
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: "${IPV6_SUBNET:-2a12:5940:e553:2::/64}"

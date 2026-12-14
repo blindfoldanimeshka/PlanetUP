@@ -23,6 +23,12 @@ Telegram → чат получателя
 Worker — единственный выход, он же держит токен бота у себя: на сайте лежит только
 URL и общий секрет.
 
+**Почему у `site` два интерфейса (IPv4 + IPv6).** С РФ-адресов `*.workers.dev` по IPv4
+режется DPI: TCP-соединение устанавливается, а TLS-рукопожатие виснет до таймаута.
+По IPv6 Worker отвечает за ~0.2 с, поэтому сервис `site` подключён к compose-сети
+`ipv6` (подсеть из префикса VPS, `IPV6_SUBNET`, по умолчанию `2a12:5940:e553:2::/64`).
+Сеть `default` (IPv4) остаётся — для nginx, MinIO и Resend.
+
 ## Что уходит в Telegram
 
 Минимум персональных данных: **статус, имя, телефон** и строка «Детали — в
@@ -86,3 +92,4 @@ curl -s -X POST https://tg-proxy.andryxacorejz.workers.dev/notify \
 | `HTTP 400 chat_id_missing` | Не задан секрет `CHAT_ID` в воркере |
 | Таймаут 2.5 с | С VPS недоступен `*.workers.dev` — проверить `curl` с сервера |
 | Сообщений нет, ошибок тоже | Пустые `TELEGRAM_PROXY_*` в контейнере (`docker compose exec site printenv \| grep TELEGRAM`) |
+| В логах `aborted due to timeout`, curl с хоста работает | У `site` нет IPv6: `docker compose exec site cat /sys/class/net/eth0/mtu` не покажет сеть — проверить `docker compose exec site ip -6 addr`; сеть `ipv6` в compose должна быть подключена |
