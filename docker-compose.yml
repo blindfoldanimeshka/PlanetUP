@@ -47,6 +47,10 @@ services:
       ADMIN_SESSION_SECRET: ${ADMIN_SESSION_SECRET}
       RESEND_API_KEY: ${RESEND_API_KEY}
       NOTIFICATION_EMAIL: ${NOTIFICATION_EMAIL}
+      # Необязательный второй канал уведомлений — Telegram через Cloudflare Worker.
+      # Пусто = выключен (см. docs/runbooks/telegram-notifier.md).
+      TELEGRAM_PROXY_URL: ${TELEGRAM_PROXY_URL:-}
+      TELEGRAM_PROXY_SECRET: ${TELEGRAM_PROXY_SECRET:-}
     depends_on:
       - minio
     restart: unless-stopped

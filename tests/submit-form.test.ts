@@ -130,4 +130,34 @@ describe('submit-form handler', () => {
     expect(res.status).toHaveBeenCalledWith(429)
     expect(globalThis.fetch).not.toHaveBeenCalled()
   })
+
+  it('notifies Telegram through the proxy when it is configured', async () => {
+    vi.stubEnv('TELEGRAM_PROXY_URL', 'https://tg-proxy.example.workers.dev')
+    vi.stubEnv('TELEGRAM_PROXY_SECRET', 'proxy-secret')
+    const res = mockRes()
+    await handler(mockReq(validChildPayload, '10.0.0.20') as any, res as any)
+
+    expect(res.status).toHaveBeenCalledWith(200)
+    const calls = (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls as Array<[string, RequestInit]>
+    const tgCall = calls.find(([url]) => String(url).includes('tg-proxy.example.workers.dev'))
+    expect(tgCall).toBeDefined()
+    expect(String(tgCall![0])).toBe('https://tg-proxy.example.workers.dev/notify')
+    expect((tgCall![1].headers as Record<string, string>)['x-proxy-secret']).toBe('proxy-secret')
+  })
+
+  it('still returns 200 when the Telegram proxy is down', async () => {
+    vi.stubEnv('TELEGRAM_PROXY_URL', 'https://tg-proxy.example.workers.dev')
+    vi.stubEnv('TELEGRAM_PROXY_SECRET', 'proxy-secret')
+    globalThis.fetch = vi.fn((url: RequestInfo | URL) => {
+      if (String(url).includes('tg-proxy.example.workers.dev')) {
+        return Promise.reject(new Error('proxy timeout'))
+      }
+      return Promise.resolve({ ok: true, text: () => Promise.resolve('{"ok":true}') } as Response)
+    }) as unknown as typeof fetch
+
+    const res = mockRes()
+    await handler(mockReq(validChildPayload, '10.0.0.21') as any, res as any)
+
+    expect(res.status).toHaveBeenCalledWith(200)
+  })
 })

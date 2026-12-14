@@ -7,6 +7,7 @@ import {
 } from '../src/lib/validation.js'
 import { escapeHtml } from '../src/lib/escapeHtml.js'
 import { addSubmission, claimSubmissionRateLimit } from '../src/lib/storage.js'
+import { notifyTelegram } from '../src/lib/telegram.js'
 
 // Rate limiting — shared Upstash Redis (atomic SET NX EX); survives cold starts.
 const sourceLabels: Record<string, string> = {
@@ -152,6 +153,10 @@ export default async function handler(
   } catch (err) {
     console.error('Failed to persist submission:', err instanceof Error ? err.message : err)
   }
+
+  // Optional second channel: Telegram via the Cloudflare Worker proxy.
+  // Never throws, bounded by a 2.5s timeout, skipped when env is not set.
+  await notifyTelegram(data)
 
   return res.status(200).json({ success: true })
 }
