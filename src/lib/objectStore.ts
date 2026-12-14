@@ -6,7 +6,14 @@
  * Path-style addressing (<host>/<bucket>/<key>) is mandatory: MinIO is reached
  * through a single-host tunnel/proxy (Cloudflare Tunnel, nginx /storage/) where
  * per-bucket virtual-host subdomains are not routed.
+ *
+ * Dev-only fallback: without MinIO (and outside production) the same calls
+ * read/write files under `.local-store/` (or BLOB_LOCAL_DIR), so the admin
+ * panel and pages work locally without Docker. In production a missing MinIO
+ * config still fails loudly — see getMinioConfig().
  */
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
+import { dirname, resolve } from 'node:path'
 
 export interface MinioConfig {
   /** Host without scheme, e.g. `minio.example.com` or a tunnel hostname. */
@@ -51,6 +58,29 @@ export function getMinioConfig(): MinioConfig & { publicUrl: string } {
 
 let _client: import('minio').Client | null = null
 
+/* ---------- Local filesystem driver (development only) ---------- */
+
+function localDriverEnabled(): boolean {
+  if (process.env.BLOB_DRIVER === 'local') return true
+  const minioConfigured = Boolean(
+    process.env.MINIO_ENDPOINT && process.env.MINIO_ACCESS_KEY && process.env.MINIO_SECRET_KEY,
+  )
+  return !minioConfigured && process.env.NODE_ENV !== 'production'
+}
+
+function localRoot(): string {
+  return resolve(process.env.BLOB_LOCAL_DIR || '.local-store')
+}
+
+function localPath(key: string): string {
+  const root = localRoot()
+  const full = resolve(root, key)
+  if (full !== root && !full.startsWith(root + '\\') && !full.startsWith(root + '/')) {
+    throw new Error(`Invalid object key: ${key}`)
+  }
+  return full
+}
+
 /** Lazy singleton so env vars are loaded and the SDK imported on first use. */
 export async function getClient(): Promise<import('minio').Client> {
   if (!_client) {
@@ -83,6 +113,16 @@ async function streamToBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {
 
 /** Read a UTF-8 JSON document. Missing/empty object -> null; corrupt -> throws. */
 export async function getJson<T>(key: string): Promise<T | null> {
+  if (localDriverEnabled()) {
+    try {
+      const buf = await readFile(localPath(key))
+      if (buf.length === 0) return null
+      return JSON.parse(buf.toString('utf8')) as T
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
+      throw err
+    }
+  }
   const client = await getClient()
   const { bucket } = getMinioConfig()
   try {
@@ -111,6 +151,12 @@ export async function putBuffer(
   body: Buffer,
   contentType: string
 ): Promise<void> {
+  if (localDriverEnabled()) {
+    const file = localPath(key)
+    await mkdir(dirname(file), { recursive: true })
+    await writeFile(file, body)
+    return
+  }
   const client = await getClient()
   const { bucket } = getMinioConfig()
   await client.putObject(bucket, key, body, body.length, { 'Content-Type': contentType })
@@ -118,6 +164,14 @@ export async function putBuffer(
 
 /** Delete an object (no-op semantics preserved by S3). */
 export async function removeObject(key: string): Promise<void> {
+  if (localDriverEnabled()) {
+    try {
+      await unlink(localPath(key))
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
+    }
+    return
+  }
   const client = await getClient()
   const { bucket } = getMinioConfig()
   await client.removeObject(bucket, key)

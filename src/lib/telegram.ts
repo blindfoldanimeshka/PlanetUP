@@ -18,8 +18,6 @@ import { formatPhone } from './validation.js'
  * телефон. Возраст, родитель, травмы, опыт и источник — только в /admin.
  */
 
-const TELEGRAM_TIMEOUT_MS = 2500
-
 export type TelegramResult = 'sent' | 'skipped' | 'failed'
 
 function escapeTelegramHtml(raw: string): string {
@@ -46,9 +44,17 @@ export function formatTelegramNotification(data: BookingFormData): string {
   ].join('\n')
 }
 
-export async function notifyTelegram(
-  data: BookingFormData,
+const DEFAULT_TELEGRAM_TIMEOUT_MS = 2500
+
+/**
+ * Отправляет произвольный HTML-текст в чат заказчицы через воркер-прокси.
+ * `timeoutMs` по умолчанию 2.5 с (чтобы форма заявки не ждала Telegram);
+ * фоновые напоминания передают больший таймаут — им скорость не важна.
+ */
+export async function sendTelegramText(
+  text: string,
   env: NodeJS.ProcessEnv = process.env,
+  options: { timeoutMs?: number } = {},
 ): Promise<TelegramResult> {
   const proxyUrl = env.TELEGRAM_PROXY_URL?.trim()
   const secret = env.TELEGRAM_PROXY_SECRET?.trim()
@@ -62,10 +68,10 @@ export async function notifyTelegram(
         'x-proxy-secret': secret,
       },
       body: JSON.stringify({
-        text: formatTelegramNotification(data),
+        text,
         parse_mode: 'HTML',
       }),
-      signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS),
+      signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TELEGRAM_TIMEOUT_MS),
     })
     if (!res.ok) {
       console.error('Telegram notify failed: HTTP', res.status)
@@ -76,4 +82,11 @@ export async function notifyTelegram(
     console.error('Telegram notify failed:', err instanceof Error ? err.message : err)
     return 'failed'
   }
+}
+
+export async function notifyTelegram(
+  data: BookingFormData,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<TelegramResult> {
+  return sendTelegramText(formatTelegramNotification(data), env)
 }

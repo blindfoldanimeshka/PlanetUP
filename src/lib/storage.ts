@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { CmsData, GalleryItem, Group, Subscription, Trainer, LifePost, Testimonial } from '../types/cms.js'
+import type { Student } from '../types/students.js'
+import type { StudentInput } from './students.js'
 import { buildContentManifest, type ContentManifest } from './contentManifest.js'
 import { getJson, putJson } from './objectStore.js'
 
@@ -16,6 +18,7 @@ const OBJECTS = {
   content: 'state/content.json',
   manifest: 'state/manifest.json',
   submissions: 'state/submissions.json',
+  students: 'state/students.json',
 } as const
 
 export async function getContent(): Promise<CmsData | null> {
@@ -233,6 +236,86 @@ export async function updateSubmissionStatus(
 ): Promise<void> {
   const all = await readSubmissions()
   await writeSubmissions(all.map((s) => (s.id === id ? { ...s, status } : s)))
+}
+
+/* ---------- Ученики и их абонементы (state/students.json) ---------- */
+
+async function readStudents(): Promise<Student[]> {
+  return (await getJson<Student[]>(OBJECTS.students)) ?? []
+}
+
+async function writeStudents(list: Student[]): Promise<void> {
+  await putJson(OBJECTS.students, list)
+}
+
+export async function getStudents(): Promise<Student[]> {
+  return await readStudents()
+}
+
+export async function saveStudents(list: Student[]): Promise<void> {
+  await writeStudents(list)
+}
+
+/**
+ * Создаёт или обновляет ученика. Новому назначает id/createdAt/updatedAt;
+ * у существующего сохраняет createdAt, обновляет updatedAt.
+ */
+export async function upsertStudent(input: StudentInput): Promise<Student> {
+  const all = await readStudents()
+  const now = new Date().toISOString()
+  const existingIndex = input.id ? all.findIndex((s) => s.id === input.id) : -1
+  const existing = existingIndex >= 0 ? all[existingIndex] : undefined
+
+  const student: Student = {
+    id: existing?.id ?? input.id ?? `st-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    name: input.name,
+    phone: input.phone,
+    kind: input.kind,
+    parentName: input.parentName?.trim() || undefined,
+    birthDate: input.birthDate || undefined,
+    healthNotes: input.healthNotes?.trim() || undefined,
+    notes: input.notes?.trim() || undefined,
+    subscriptions: (input.subscriptions ?? []).map((subscription) => ({
+      ...subscription,
+      remindedAt: subscription.remindedAt ?? null,
+    })),
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+  }
+
+  if (existingIndex >= 0) {
+    all[existingIndex] = student
+  } else {
+    all.unshift(student)
+  }
+  await writeStudents(all)
+  return student
+}
+
+export async function deleteStudent(id: string): Promise<void> {
+  const all = await readStudents()
+  await writeStudents(all.filter((s) => s.id !== id))
+}
+
+/** Отмечает, что по абонементу отправлено напоминание. */
+export async function markSubscriptionReminded(
+  studentId: string,
+  subscriptionId: string,
+  remindedAt: string,
+): Promise<void> {
+  const all = await readStudents()
+  await writeStudents(
+    all.map((student) =>
+      student.id === studentId
+        ? {
+            ...student,
+            subscriptions: student.subscriptions.map((subscription) =>
+              subscription.id === subscriptionId ? { ...subscription, remindedAt } : subscription,
+            ),
+          }
+        : student,
+    ),
+  )
 }
 
 /* ---------- Rate limiting (in-memory; per serverless instance) ----------

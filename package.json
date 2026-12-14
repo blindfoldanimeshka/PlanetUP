@@ -12,6 +12,8 @@
     "test": "vitest run",
     "start:site": "tsx server/server.ts",
     "seed": "tsx scripts/seed-storage.ts",
+    "seed:local": "node scripts/seed-local-from-prod.mjs",
+    "remind:students": "tsx scripts/students-reminder.ts",
     "migrate:minio": "tsx scripts/migrate-redis-to-minio.ts",
     "check:secrets": "node scripts/check-env-secrets.mjs"
   },

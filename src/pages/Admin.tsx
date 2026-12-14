@@ -15,14 +15,16 @@ import { AdminToastProvider } from '@/components/admin/toast'
 import { useAdminToasts } from '@/components/admin/toastContext'
 import { CrudList, SECTIONS, validateItem, type ArraySectionKey } from '@/components/admin/CrudEditor'
 import { LegalEditor } from '@/components/admin/LegalEditor'
+import { StudentsEditor } from '@/components/admin/StudentsEditor'
 import { Helmet } from 'react-helmet-async'
 
-type NavKey = 'settings' | ArraySectionKey | 'submissions' | 'texts' | 'legal'
+type NavKey = 'settings' | ArraySectionKey | 'submissions' | 'texts' | 'legal' | 'students'
 
 const NAV: { key: NavKey; title: string }[] = [
   { key: 'settings', title: 'Контакты и SEO' },
   { key: 'texts', title: 'Тексты сайта' },
   { key: 'legal', title: 'Документы' },
+  { key: 'students', title: 'Ученики' },
   ...SECTIONS.map((s) => ({ key: s.key as NavKey, title: s.title })),
   { key: 'submissions', title: 'Заявки' },
 ]
@@ -709,6 +711,10 @@ function AdminPage() {
                 <LegalEditor
                   legal={data.legal ?? {}}
                   onChange={(l) => setData((d) => (d ? { ...d, legal: l } : d))}
+                />
+              ) : active === 'students' ? (
+                <StudentsEditor
+                  tariffs={data.subscriptions.map((s) => ({ id: s.id, name: s.name }))}
                 />
               ) : active === 'submissions' ? (
                 <SubmissionsViewer onUnauthorized={dropLocalSession} />

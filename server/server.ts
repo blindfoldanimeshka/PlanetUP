@@ -10,7 +10,9 @@ import submitFormHandler from '../api/submit-form.js'
 import submissionsHandler from '../api/submissions.js'
 import sessionHandler from '../api/admin/session.js'
 import legalHandler from '../api/legal.js'
+import studentsHandler from '../api/students.js'
 import { createPagesRouter } from './pagesRouter.js'
+import { runStudentReminders } from '../src/lib/studentsReminder.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const root = resolve(__dirname, '..')
@@ -61,6 +63,7 @@ mount('/api/submit-form', submitFormHandler as unknown as ApiHandler)
 mount('/api/submissions', submissionsHandler as unknown as ApiHandler)
 mount('/api/admin/session', sessionHandler as unknown as ApiHandler)
 mount('/api/legal', legalHandler as unknown as ApiHandler)
+mount('/api/students', studentsHandler as unknown as ApiHandler)
 
 // Server-rendered legal/payment pages: no JavaScript, live CMS prices.
 // Must be mounted before the SPA static handler below.
@@ -83,3 +86,28 @@ if (existsSync(distDir)) {
 app.listen(PORT, () => {
   console.log(`[site] listening on http://localhost:${PORT} (blob driver=minio)`)
 })
+
+// ── Ежедневная проверка окончания абонементов ─────────────────────────────
+// Раз в час смотрим, не наступил ли новый день по Москве; если да — ищем
+// абонементы, кончающиеся в ближайшие 7 дней, и шлём заказчице один дайджест
+// в Telegram. Повторно за день не запускаем; повторная отправка защищена
+// отметкой remindedAt на абонементе.
+const REMINDER_TICK_MS = 60 * 60 * 1000
+let lastReminderRunDate = ''
+
+async function reminderTick(): Promise<void> {
+  const today = new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 10)
+  if (today === lastReminderRunDate) return
+  lastReminderRunDate = today
+  const result = await runStudentReminders()
+  if (result.due > 0) {
+    console.log(`[students] reminders for ${result.date}: due=${result.due} sent=${result.sent}`)
+  }
+}
+
+if (process.env.STUDENTS_REMINDER_SCHEDULER !== 'off') {
+  reminderTick().catch((err) => console.error('[students] reminder tick failed:', err))
+  setInterval(() => {
+    reminderTick().catch((err) => console.error('[students] reminder tick failed:', err))
+  }, REMINDER_TICK_MS).unref()
+}

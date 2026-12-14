@@ -54,3 +54,6 @@ qa-*.png
 
 # Superpowers plan workspace (local-only)
 .superpowers/
+
+# Local filesystem storage driver for dev (objectStore.ts)
+.local-store/

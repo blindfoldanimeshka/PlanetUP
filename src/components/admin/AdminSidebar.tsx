@@ -54,6 +54,7 @@ type SectionKey =
   | "settings"
   | "texts"
   | "legal"
+  | "students"
   | "trainers"
   | "subscriptions"
   | "groups"
@@ -72,6 +73,7 @@ const SECTIONS: {
   { key: "settings", title: "Контакты и SEO", icon: Settings2 },
   { key: "texts", title: "Тексты сайта", icon: Type },
   { key: "legal", title: "Документы", icon: FileText },
+  { key: "students", title: "Ученики", icon: Users },
   { key: "features", title: "Преимущества", icon: ListChecks },
   { key: "trainers", title: "Тренеры", icon: Users },
   { key: "subscriptions", title: "Абонементы", icon: CreditCard },
